@@ -1,5 +1,5 @@
 default:
-  image: node:18.16.0
+  image: harbor-sf.dxy.net/base/node:18.16.0
 
 stages:
   - verify
