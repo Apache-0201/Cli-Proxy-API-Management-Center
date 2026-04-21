@@ -8,7 +8,7 @@
 <!-- postReleaseScripts -->
 - 合并后执行脚本：
   <!-- openReleaseBuild -->
-- [ ] 合并后自动发布
+- [x] 合并后自动发布
 
 <!--
 说明：
