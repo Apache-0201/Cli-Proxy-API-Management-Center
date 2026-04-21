@@ -1141,7 +1141,7 @@
           "disable_panel_desc": "Disable the built-in web control panel",
           "secret_key": "Management Key",
           "secret_key_placeholder": "Set management key",
-          "panel_repo": "Panel Repository"
+          "panel_release_url": "Panel Asset URL"
         },
         "auth": {
           "title": "Authentication Configuration",

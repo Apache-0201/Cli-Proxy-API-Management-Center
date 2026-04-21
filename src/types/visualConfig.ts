@@ -59,7 +59,7 @@ export type VisualConfigValues = {
   rmAllowRemote: boolean;
   rmSecretKey: string;
   rmDisableControlPanel: boolean;
-  rmPanelRepo: string;
+  rmPanelReleaseUrl: string;
   authDir: string;
   apiKeyEntries: ProxyApiKeyEntry[];
   debug: boolean;
@@ -111,7 +111,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmAllowRemote: false,
   rmSecretKey: '',
   rmDisableControlPanel: false,
-  rmPanelRepo: '',
+  rmPanelReleaseUrl: '',
   authDir: '',
   apiKeyEntries: [],
   debug: false,

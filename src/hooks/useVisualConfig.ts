@@ -11,6 +11,10 @@ import type {
   PayloadParamValidationErrorCode,
 } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES, makeClientId } from '@/types/visualConfig';
+import {
+  getRemoteManagementPanelReleaseURL,
+  setRemoteManagementPanelReleaseURLInDoc,
+} from './remoteManagementPanel';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -579,12 +583,7 @@ export function useVisualConfig() {
             ? remoteManagement['secret-key']
             : '',
         rmDisableControlPanel: Boolean(remoteManagement?.['disable-control-panel']),
-        rmPanelRepo:
-          typeof remoteManagement?.['panel-github-repository'] === 'string'
-            ? remoteManagement['panel-github-repository']
-            : typeof remoteManagement?.['panel-repo'] === 'string'
-              ? remoteManagement['panel-repo']
-              : '',
+        rmPanelReleaseUrl: getRemoteManagementPanelReleaseURL(remoteManagement),
 
         authDir: typeof parsed['auth-dir'] === 'string' ? parsed['auth-dir'] : '',
         apiKeyEntries: apiKeysStorage.entries.map((e) => ({ ...e, id: makeClientId() })),
@@ -672,7 +671,7 @@ export function useVisualConfig() {
           values.rmAllowRemote ||
           values.rmSecretKey.trim() ||
           values.rmDisableControlPanel ||
-          values.rmPanelRepo.trim()
+          values.rmPanelReleaseUrl.trim()
         ) {
           ensureMapInDoc(doc, ['remote-management']);
           setBooleanInDoc(doc, ['remote-management', 'allow-remote'], values.rmAllowRemote);
@@ -682,10 +681,7 @@ export function useVisualConfig() {
             ['remote-management', 'disable-control-panel'],
             values.rmDisableControlPanel
           );
-          setStringInDoc(doc, ['remote-management', 'panel-github-repository'], values.rmPanelRepo);
-          if (docHas(doc, ['remote-management', 'panel-repo'])) {
-            doc.deleteIn(['remote-management', 'panel-repo']);
-          }
+          setRemoteManagementPanelReleaseURLInDoc(doc, values.rmPanelReleaseUrl);
           deleteIfMapEmpty(doc, ['remote-management']);
         }
 
