@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,scss}\"",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "dust-build:develop": "npm run build",
+    "dust-build:master": "npm run build"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.2",
