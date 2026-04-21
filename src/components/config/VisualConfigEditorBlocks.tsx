@@ -64,6 +64,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   const [formError, setFormError] = useState('');
 
   const resolveBindingValue = (entry?: ProxyApiKeyEntry) => {
+    if (!isAccountBind) return '';
     const configured =
       entry?.authIdentity?.trim() || entry?.authIndex?.trim() || defaultModelAccount;
     if (!configured) return '';
@@ -145,14 +146,14 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       return;
     }
 
-    const trimmedAuthIndex = authIndexValue.trim();
+    const trimmedAuthIndex = isAccountBind ? authIndexValue.trim() : '';
     if (isAccountBind && !trimmedAuthIndex) {
       setFormError(t('config_management.visual.api_keys.error_auth_index_required'));
       return;
     }
 
     const trimmedName = nameInputValue.trim();
-    const selectedBinding = resolveSelectedBinding(trimmedAuthIndex);
+    const selectedBinding = isAccountBind ? resolveSelectedBinding(trimmedAuthIndex) : {};
     const newEntry: ProxyApiKeyEntry = {
       id: makeClientId(),
       key: trimmedKey,
@@ -327,24 +328,24 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
             </div>
           )}
         </div>
-        <div className="form-group">
-          <label htmlFor={authIndexSelectId}>
-            {t('config_management.visual.api_keys.auth_index_label')}
-            {isAccountBind && (
+        {isAccountBind && (
+          <div className="form-group">
+            <label htmlFor={authIndexSelectId}>
+              {t('config_management.visual.api_keys.auth_index_label')}
               <span style={{ color: 'var(--color-danger, #e53e3e)', marginLeft: 2 }}>*</span>
-            )}
-          </label>
-          <Select
-            id={authIndexSelectId}
-            value={authIndexValue}
-            options={[
-              { value: '', label: t('config_management.visual.api_keys.auth_index_placeholder') },
-              ...authIndexOptions,
-            ]}
-            disabled={disabled}
-            onChange={(v) => setAuthIndexValue(v)}
-          />
-        </div>
+            </label>
+            <Select
+              id={authIndexSelectId}
+              value={authIndexValue}
+              options={[
+                { value: '', label: t('config_management.visual.api_keys.auth_index_placeholder') },
+                ...authIndexOptions,
+              ]}
+              disabled={disabled}
+              onChange={(v) => setAuthIndexValue(v)}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -113,16 +113,19 @@ function withoutApiKeyAuthBindingFields(record: Record<string, unknown>): Record
 
 function buildApiKeyEntries(
   entries: ProxyApiKeyEntry[],
-  metadata: ApiKeysStorageMetadata
+  metadata: ApiKeysStorageMetadata,
+  includeBindings: boolean
 ): Array<string | Record<string, unknown>> {
   return entries.map(({ key, name, authIndex, authIdentity }, index) => {
     const originalEntry = metadata.originalEntries[index];
     const nameObj = name.trim() ? { name: name.trim() } : {};
-    const authIndexObj = authIndex?.trim() ? { auth_index: authIndex.trim() } : {};
-    const authIdentityObj = authIdentity?.trim() ? { auth_identity: authIdentity.trim() } : {};
+    const authIndexValue = includeBindings ? authIndex?.trim() : '';
+    const authIdentityValue = includeBindings ? authIdentity?.trim() : '';
+    const authIndexObj = authIndexValue ? { auth_index: authIndexValue } : {};
+    const authIdentityObj = authIdentityValue ? { auth_identity: authIdentityValue } : {};
     const hasName = name.trim().length > 0;
-    const hasAuthIndex = Boolean(authIndex?.trim());
-    const hasAuthIdentity = Boolean(authIdentity?.trim());
+    const hasAuthIndex = Boolean(authIndexValue);
+    const hasAuthIdentity = Boolean(authIdentityValue);
 
     if (metadata.entryMode === 'object' || hasName || hasAuthIndex || hasAuthIdentity) {
       const replaced = replaceApiKeyValue(originalEntry, key);
@@ -687,7 +690,12 @@ export function useVisualConfig() {
         }
 
         setStringInDoc(doc, ['auth-dir'], values.authDir);
-        if (
+        const includeApiKeyBindings = values.routingStrategy === 'account-bind';
+        const hasApiKeyBindings = values.apiKeyEntries.some(
+          ({ authIndex, authIdentity }) =>
+            Boolean(authIndex?.trim()) || Boolean(authIdentity?.trim())
+        );
+        const apiKeyEntriesChanged =
           JSON.stringify(
             values.apiKeyEntries.map(({ key, name, authIndex, authIdentity }) => ({
               key,
@@ -703,9 +711,13 @@ export function useVisualConfig() {
               authIndex,
               authIdentity,
             }))
-          )
-        ) {
-          const builtEntries = buildApiKeyEntries(values.apiKeyEntries, apiKeysStorageMetadata);
+          );
+        if (apiKeyEntriesChanged || (!includeApiKeyBindings && hasApiKeyBindings)) {
+          const builtEntries = buildApiKeyEntries(
+            values.apiKeyEntries,
+            apiKeysStorageMetadata,
+            includeApiKeyBindings
+          );
           const keyCount = values.apiKeyEntries.length;
           const legacyKeys = values.apiKeyEntries.map((e) => e.key);
 
