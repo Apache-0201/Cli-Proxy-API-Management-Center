@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,scss}\"",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "dust-build:develop": "echo '此为 develop 部署环境打包命令'",
+    "dust-build:master": "echo '此为 master 部署环境打包命令'"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.2",
