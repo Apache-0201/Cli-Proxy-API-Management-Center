@@ -92,12 +92,21 @@ export interface GeminiCliParsedBucket {
 export interface CodexUsageWindow {
   used_percent?: number | string;
   usedPercent?: number | string;
+  used_tokens?: number | string;
+  usedTokens?: number | string;
   limit_window_seconds?: number | string;
   limitWindowSeconds?: number | string;
+  limit_tokens?: number | string;
+  limitTokens?: number | string;
   reset_after_seconds?: number | string;
   resetAfterSeconds?: number | string;
   reset_at?: number | string;
   resetAt?: number | string;
+  remaining?: number | string;
+  remaining_amount?: number | string;
+  remainingAmount?: number | string;
+  remaining_tokens?: number | string;
+  remainingTokens?: number | string;
 }
 
 export interface CodexRateLimitInfo {
@@ -235,6 +244,8 @@ export interface CodexQuotaWindow {
   labelParams?: Record<string, string | number>;
   usedPercent: number | null;
   resetLabel: string;
+  remainingAmount?: number | null;
+  resetAtMs?: number | null;
 }
 
 export interface CodexQuotaState {

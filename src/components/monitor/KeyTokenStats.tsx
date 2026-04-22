@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { TooltipItem } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
+import { CODEX_CONFIG } from '@/components/quota';
 import { monitorApi, configFileApi, type MonitorKeyTokenStatsItem } from '@/services/api';
+import type { AuthFileItem } from '@/types/authFile';
+import type { CodexQuotaState, CodexQuotaWindow } from '@/types/quota';
 import {
   buildMonitorTimeRangeParams,
   formatCompactTokenNumber,
@@ -14,6 +18,8 @@ import {
 import { updateApiKeyAuthBindingInYaml, type ApiKeyConfigInfo } from '@/hooks/useVisualConfig';
 import type { AuthBindingOption } from '@/types/visualConfig';
 import { useNotificationStore } from '@/stores';
+import { getStatusFromError } from '@/utils/quota';
+import { normalizeAuthIndex } from '@/utils/usage';
 import { TimeRangeSelector, formatTimeRangeCaption, type TimeRange } from './TimeRangeSelector';
 import styles from '@/pages/MonitorPage.module.scss';
 
@@ -32,6 +38,7 @@ interface KeyTokenStatsProps {
   apiFilter: string;
   isDark: boolean;
   apiKeyConfigMap: Record<string, ApiKeyConfigInfo>;
+  authFiles: AuthFileItem[];
   authBindingOptions: AuthBindingOption[];
   isAccountBind: boolean;
   defaultModelAccount: string;
@@ -49,6 +56,33 @@ type KeyTokenRow = MonitorKeyTokenStatsItem & {
   effectiveTotalShare: number;
 };
 
+type AccountScope = {
+  authIndex: string;
+  label: string;
+};
+
+type KeyTokenDonutSlice = {
+  id: string;
+  label: string;
+  title: string;
+  value: number;
+  percent: number;
+  color: string;
+  placeholder?: boolean;
+};
+
+type KeyTokenDonutSection = {
+  id: string;
+  title: string;
+  subtitle: string;
+  totalTokens: number;
+  totalLabel: string;
+  shareLabel: string;
+  quotaRemainingLabel: string;
+  quotaResetLabel: string;
+  slices: KeyTokenDonutSlice[];
+};
+
 const COLORS = [
   '#3b82f6',
   '#22c55e',
@@ -59,6 +93,9 @@ const COLORS = [
   '#eab308',
   '#ef4444',
 ];
+const OTHER_COLOR = 'rgba(148, 163, 184, 0.42)';
+const EMPTY_COLOR = 'rgba(148, 163, 184, 0.18)';
+const DONUT_TOP_LIMIT = 8;
 
 function calcShare(part: number, total: number): number {
   if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;
@@ -129,12 +166,96 @@ function compareRows(
   }
 }
 
+function resolveFiveHourWindow(quota?: CodexQuotaState): CodexQuotaWindow | null {
+  if (!quota || quota.status !== 'success') return null;
+  return quota.windows.find((window) => window.id === 'five-hour') ?? null;
+}
+
+function resolveQuotaRemainingLabel(window: CodexQuotaWindow | null): string {
+  if (!window) return '--';
+  if (window.remainingAmount !== null && window.remainingAmount !== undefined) {
+    return formatCompactTokenNumber(Math.max(0, window.remainingAmount));
+  }
+  if (window.usedPercent === null || window.usedPercent === undefined) {
+    return '--';
+  }
+  return formatPercent(Math.max(0, Math.min(100, 100 - window.usedPercent)));
+}
+
+function resolveEarliestResetLabel(windows: CodexQuotaWindow[]): string {
+  if (windows.length === 0) return '-';
+  const timed = windows
+    .filter((window) => window.resetAtMs !== null && window.resetAtMs !== undefined)
+    .sort((left, right) => (left.resetAtMs ?? 0) - (right.resetAtMs ?? 0));
+  if (timed.length > 0) {
+    return timed[0].resetLabel;
+  }
+  return windows.map((window) => window.resetLabel).find((label) => label && label !== '-') || '-';
+}
+
+function buildDonutSlices(
+  rows: KeyTokenRow[],
+  totalValue: number,
+  valueSelector: (row: KeyTokenRow) => number,
+  t: TFunction
+): KeyTokenDonutSlice[] {
+  const ranked = rows
+    .map((row) => ({ row, value: Math.max(0, valueSelector(row)) }))
+    .filter((item) => item.value > 0)
+    .sort((left, right) => {
+      if (left.value === right.value) {
+        return left.row.api_key.localeCompare(right.row.api_key);
+      }
+      return right.value - left.value;
+    });
+
+  if (ranked.length === 0 || totalValue <= 0) {
+    return [
+      {
+        id: 'empty',
+        label: t('monitor.key_stats.donut_no_usage'),
+        title: t('monitor.key_stats.donut_no_usage'),
+        value: 1,
+        percent: 0,
+        color: EMPTY_COLOR,
+        placeholder: true,
+      },
+    ];
+  }
+
+  const topRows = ranked.slice(0, DONUT_TOP_LIMIT);
+  const slices = topRows.map(({ row, value }, index) => ({
+    id: row.api_key,
+    label: row.displayName,
+    title: row.api_key,
+    value,
+    percent: calcShare(value, totalValue),
+    color: COLORS[index % COLORS.length],
+  }));
+
+  const topValue = topRows.reduce((sum, item) => sum + item.value, 0);
+  const otherValue = Math.max(0, totalValue - topValue);
+  if (otherValue > 0) {
+    slices.push({
+      id: 'other',
+      label: t('monitor.key_stats.donut_other_keys'),
+      title: t('monitor.key_stats.donut_other_keys'),
+      value: otherValue,
+      percent: calcShare(otherValue, totalValue),
+      color: OTHER_COLOR,
+    });
+  }
+
+  return slices;
+}
+
 export function KeyTokenStats({
   refreshKey,
   loading,
   apiFilter,
   isDark,
   apiKeyConfigMap,
+  authFiles,
   authBindingOptions,
   isAccountBind,
   defaultModelAccount,
@@ -154,6 +275,7 @@ export function KeyTokenStats({
   const [totalTokens, setTotalTokens] = useState(0);
   const [accountTotals, setAccountTotals] = useState<Record<string, number>>({});
   const [statsLoading, setStatsLoading] = useState(false);
+  const [quotaStates, setQuotaStates] = useState<Record<string, CodexQuotaState>>({});
   const [savingKey, setSavingKey] = useState('');
   const [sortBy, setSortBy] = useState<KeyStatsSortField>('total_tokens');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -185,7 +307,7 @@ export function KeyTokenStats({
   }, [fetchStats]);
 
   useEffect(() => {
-    fetchStats();
+    void fetchStats();
   }, [fetchStats, refreshKey]);
 
   useEffect(() => {
@@ -277,6 +399,108 @@ export function KeyTokenStats({
     totalTokens,
   ]);
 
+  const authFilesByIndex = useMemo(() => {
+    const mapping = new Map<string, AuthFileItem>();
+    authFiles.forEach((file) => {
+      const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
+      if (authIndex && !mapping.has(authIndex)) {
+        mapping.set(authIndex, file);
+      }
+    });
+    return mapping;
+  }, [authFiles]);
+
+  const accountScopes = useMemo<AccountScope[]>(() => {
+    const scopes: AccountScope[] = [];
+    const seen = new Set<string>();
+
+    authBindingOptions.forEach((option) => {
+      const authIndex = option.authIndex?.trim();
+      if (!authIndex || seen.has(authIndex)) return;
+      scopes.push({ authIndex, label: option.label || authIndex });
+      seen.add(authIndex);
+    });
+
+    rows.forEach((row) => {
+      const authIndex = row.bindingAuthIndex.trim();
+      if (!authIndex || seen.has(authIndex)) return;
+      scopes.push({ authIndex, label: row.bindingLabel || authIndex });
+      seen.add(authIndex);
+    });
+
+    return scopes;
+  }, [authBindingOptions, rows]);
+
+  const fetchQuotaStates = useCallback(async () => {
+    if (accountScopes.length === 0) {
+      setQuotaStates({});
+      return;
+    }
+
+    const targetFiles = accountScopes
+      .map((scope) => authFilesByIndex.get(scope.authIndex))
+      .filter((file): file is AuthFileItem => Boolean(file));
+
+    if (targetFiles.length === 0) {
+      setQuotaStates({});
+      return;
+    }
+
+    const uniqueFiles = Array.from(
+      new Map(
+        targetFiles
+          .map((file) => [normalizeAuthIndex(file['auth_index'] ?? file.authIndex), file] as const)
+          .filter(([authIndex]) => Boolean(authIndex))
+      ).values()
+    );
+
+    setQuotaStates((prev) => {
+      const next = { ...prev };
+      uniqueFiles.forEach((file) => {
+        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
+        if (!authIndex || !CODEX_CONFIG.filterFn(file)) return;
+        next[authIndex] = { status: 'loading', windows: prev[authIndex]?.windows ?? [] };
+      });
+      return next;
+    });
+
+    const results = await Promise.allSettled(
+      uniqueFiles.map(async (file) => {
+        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
+        if (!authIndex) return null;
+        if (!CODEX_CONFIG.filterFn(file)) {
+          return [authIndex, { status: 'idle', windows: [] } satisfies CodexQuotaState] as const;
+        }
+        const data = await CODEX_CONFIG.fetchQuota(file, t);
+        return [authIndex, CODEX_CONFIG.buildSuccessState(data)] as const;
+      })
+    );
+
+    setQuotaStates((prev) => {
+      const next = { ...prev };
+      results.forEach((result, index) => {
+        const file = uniqueFiles[index];
+        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
+        if (!authIndex) return;
+        if (result.status === 'fulfilled') {
+          const entry = result.value;
+          if (!entry) return;
+          next[entry[0]] = entry[1];
+          return;
+        }
+        const error = result.reason;
+        const message = error instanceof Error ? error.message : t('common.unknown_error');
+        next[authIndex] = CODEX_CONFIG.buildErrorState(message, getStatusFromError(error));
+      });
+      return next;
+    });
+  }, [accountScopes, authFilesByIndex, t]);
+
+  useEffect(() => {
+    if (viewMode !== 'donut') return;
+    void fetchQuotaStates();
+  }, [fetchQuotaStates, refreshKey, viewMode]);
+
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => compareRows(a, b, sortBy, sortDirection));
   }, [rows, sortBy, sortDirection]);
@@ -294,57 +518,70 @@ export function KeyTokenStats({
         .sort((a, b) => b.total_tokens - a.total_tokens),
     [rows]
   );
-  const donutRows = chartRows.slice(0, 8);
 
-  const chartData = useMemo(
-    () => ({
-      labels: donutRows.map((item) => item.displayName),
-      datasets: [
-        {
-          data: donutRows.map((item) => item.total_tokens),
-          backgroundColor: COLORS.slice(0, donutRows.length),
-          borderColor: isDark ? '#202020' : '#ffffff',
-          borderWidth: 2,
-        },
-      ],
-    }),
-    [donutRows, isDark]
-  );
+  const donutSections = useMemo<KeyTokenDonutSection[]>(() => {
+    const sections: KeyTokenDonutSection[] = [];
+    const quotaWindows = accountScopes
+      .map((scope) => resolveFiveHourWindow(quotaStates[scope.authIndex]))
+      .filter((window): window is CodexQuotaWindow => Boolean(window));
+    const overallRemainingLabel =
+      quotaWindows.length === 0
+        ? accountScopes.some((scope) => quotaStates[scope.authIndex]?.status === 'loading')
+          ? t('common.loading')
+          : t('monitor.key_stats.quota_unavailable')
+        : quotaWindows.every(
+              (window) => window.remainingAmount !== null && window.remainingAmount !== undefined
+            )
+          ? formatCompactTokenNumber(
+              quotaWindows.reduce((sum, window) => sum + Math.max(0, window.remainingAmount ?? 0), 0)
+            )
+          : quotaWindows.length === 1
+            ? resolveQuotaRemainingLabel(quotaWindows[0])
+            : t('monitor.key_stats.quota_per_account');
 
-  const chartOptions = useMemo(
-    () => ({
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '65%',
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: isDark ? '#374151' : '#ffffff',
-          titleColor: isDark ? '#f3f4f6' : '#111827',
-          bodyColor: isDark ? '#d1d5db' : '#4b5563',
-          borderColor: isDark ? '#4b5563' : '#e5e7eb',
-          borderWidth: 1,
-          padding: 12,
-          callbacks: {
-            label: (context: TooltipItem<'doughnut'>) => {
-              const value =
-                typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
-              return `${value.toLocaleString('zh-CN')} Token`;
-            },
-            afterLabel: (context: TooltipItem<'doughnut'>) => {
-              const row = donutRows[context.dataIndex];
-              if (!row) return [];
-              return [
-                `${t('monitor.key_stats.donut_total_share')}: ${formatPercent(row.effectiveTotalShare)}`,
-                `${t('monitor.key_stats.donut_account_share')}: ${formatPercent(row.effectiveAccountShare)}`,
-              ];
-            },
-          },
-        },
-      },
-    }),
-    [donutRows, isDark, t]
-  );
+    sections.push({
+      id: 'all',
+      title: t('monitor.key_stats.donut_scope_all'),
+      subtitle: t('monitor.key_stats.donut_scope_all_hint'),
+      totalTokens,
+      totalLabel: t('monitor.key_stats.donut_total_tokens'),
+      shareLabel: t('monitor.key_stats.donut_total_share'),
+      quotaRemainingLabel: overallRemainingLabel,
+      quotaResetLabel: resolveEarliestResetLabel(quotaWindows),
+      slices: buildDonutSlices(rows, totalTokens, (row) => row.total_tokens, t),
+    });
+
+    accountScopes.forEach((scope) => {
+      const scopeRows = rows.filter((row) => row.bindingAuthIndex === scope.authIndex);
+      const scopeTotal = Math.max(0, accountTotals[scope.authIndex] ?? 0);
+      const quotaState = quotaStates[scope.authIndex];
+      const quotaWindow = resolveFiveHourWindow(quotaState);
+      const quotaRemainingLabel =
+        quotaState?.status === 'loading'
+          ? t('common.loading')
+          : quotaWindow
+            ? resolveQuotaRemainingLabel(quotaWindow)
+            : t('monitor.key_stats.quota_unavailable');
+      const quotaResetLabel =
+        quotaState?.status === 'loading'
+          ? t('common.loading')
+          : quotaWindow?.resetLabel || '-';
+
+      sections.push({
+        id: scope.authIndex,
+        title: scope.label,
+        subtitle: t('monitor.key_stats.donut_scope_account_hint'),
+        totalTokens: scopeTotal,
+        totalLabel: t('monitor.key_stats.donut_total_tokens'),
+        shareLabel: t('monitor.key_stats.donut_account_share'),
+        quotaRemainingLabel,
+        quotaResetLabel,
+        slices: buildDonutSlices(scopeRows, scopeTotal, (row) => row.boundKeyTokens, t),
+      });
+    });
+
+    return sections;
+  }, [accountScopes, accountTotals, quotaStates, rows, t, totalTokens]);
 
   useEffect(() => {
     setPage(1);
@@ -417,17 +654,68 @@ export function KeyTokenStats({
     </button>
   );
 
-  const showLoading = (statsLoading || loading) && rows.length === 0;
+  const showLoading = (statsLoading || loading) && rows.length === 0 && viewMode !== 'donut';
+
+  const cardSubtitle = useMemo(() => {
+    const prefix = formatTimeRangeCaption(timeRange, customRange, t);
+    if (viewMode === 'table') {
+      return (
+        <span>
+          {prefix} · {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: sortedRows.length })}
+        </span>
+      );
+    }
+    if (viewMode === 'donut') {
+      return (
+        <span>
+          {prefix} · {t('monitor.key_stats.charts_summary', { count: donutSections.length })}
+        </span>
+      );
+    }
+    return (
+      <span>
+        {prefix} · {t('monitor.logs.showing', { start: chartRows.length > 0 ? 1 : 0, end: chartRows.length, total: chartRows.length })}
+      </span>
+    );
+  }, [chartRows.length, customRange, donutSections.length, pageEnd, pageStart, sortedRows.length, t, timeRange, viewMode]);
+
+  const buildChartOptions = (section: KeyTokenDonutSection) => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '65%',
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: isDark ? '#374151' : '#ffffff',
+        titleColor: isDark ? '#f3f4f6' : '#111827',
+        bodyColor: isDark ? '#d1d5db' : '#4b5563',
+        borderColor: isDark ? '#4b5563' : '#e5e7eb',
+        borderWidth: 1,
+        padding: 12,
+        callbacks: {
+          label: (context: TooltipItem<'doughnut'>) => {
+            const slice = section.slices[context.dataIndex];
+            if (!slice || slice.placeholder) {
+              return t('monitor.key_stats.donut_no_usage');
+            }
+            const value =
+              typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
+            return `${value.toLocaleString('zh-CN')} Token`;
+          },
+          afterLabel: (context: TooltipItem<'doughnut'>) => {
+            const slice = section.slices[context.dataIndex];
+            if (!slice || slice.placeholder) return [];
+            return [`${section.shareLabel}: ${formatPercent(slice.percent)}`];
+          },
+        },
+      },
+    },
+  });
 
   return (
     <Card
       title={t('monitor.key_stats.title')}
-      subtitle={
-        <span>
-          {formatTimeRangeCaption(timeRange, customRange, t)} ·{' '}
-          {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: sortedRows.length })}
-        </span>
-      }
+      subtitle={cardSubtitle}
       extra={
         <TimeRangeSelector
           value={timeRange}
@@ -475,15 +763,17 @@ export function KeyTokenStats({
           <option value="30">{t('monitor.logs.refresh_30s')}</option>
         </select>
 
-        <select
-          className={styles.logSelect}
-          value={pageSize}
-          onChange={(e) => setPageSize(Number(e.target.value))}
-        >
-          <option value="20">{t('monitor.logs.page_size_20')}</option>
-          <option value="50">{t('monitor.logs.page_size_50')}</option>
-          <option value="100">{t('monitor.logs.page_size_100')}</option>
-        </select>
+        {viewMode === 'table' && (
+          <select
+            className={styles.logSelect}
+            value={pageSize}
+            onChange={(e) => setPageSize(Number(e.target.value))}
+          >
+            <option value="20">{t('monitor.logs.page_size_20')}</option>
+            <option value="50">{t('monitor.logs.page_size_50')}</option>
+            <option value="100">{t('monitor.logs.page_size_100')}</option>
+          </select>
+        )}
       </div>
 
       {!isAccountBind && (
@@ -492,44 +782,88 @@ export function KeyTokenStats({
 
       {showLoading ? (
         <div className={styles.emptyState}>{t('common.loading')}</div>
-      ) : rows.length === 0 ? (
-        <div className={styles.emptyState}>{t('monitor.no_data')}</div>
       ) : viewMode === 'donut' ? (
-        <div className={styles.keyStatsVisual}>
-          <div className={styles.donutWrapper}>
-            <Doughnut data={chartData} options={chartOptions} />
-            <div className={styles.donutCenter}>
-              <div className={styles.donutLabelStack}>
-                <div className={styles.donutLabel}>{t('monitor.key_stats.donut_total_share')}</div>
-                <div className={styles.donutLabel}>{t('monitor.key_stats.donut_account_share')}</div>
-              </div>
-            </div>
-          </div>
-          <div className={styles.legendList}>
-            {donutRows.map((item, index) => (
-              <div key={item.api_key} className={styles.legendItem}>
-                <span className={styles.legendDot} style={{ backgroundColor: COLORS[index] }} />
-                <span className={styles.legendName} title={item.api_key}>
-                  {item.displayName}
-                </span>
-                <div className={styles.legendValueGroup}>
-                  <span className={styles.legendValue}>
-                    {formatCompactTokenNumber(item.total_tokens)}
-                  </span>
-                  <div className={styles.legendPercentList}>
-                    <span className={styles.legendPercentItem}>
-                      {t('monitor.key_stats.donut_total_share')}: {formatPercent(item.effectiveTotalShare)}
+        <div className={styles.keyStatsDonutGrid}>
+          {donutSections.map((section, sectionIndex) => (
+            <section
+              key={section.id}
+              className={`${styles.keyStatsDonutSection} ${sectionIndex === 0 ? styles.keyStatsDonutSectionWide : ''}`}
+            >
+              <div className={styles.keyStatsDonutHeader}>
+                <div className={styles.keyStatsDonutHeaderText}>
+                  <h3 className={styles.keyStatsDonutTitle}>{section.title}</h3>
+                  <p className={styles.keyStatsDonutSubtitle}>{section.subtitle}</p>
+                </div>
+                <div className={styles.keyStatsQuotaMeta}>
+                  <div className={styles.keyStatsQuotaItem}>
+                    <span className={styles.keyStatsQuotaLabel}>
+                      {t('monitor.key_stats.quota_remaining')}
                     </span>
-                    <span className={styles.legendPercentItem}>
-                      {t('monitor.key_stats.donut_account_share')}:{' '}
-                      {formatPercent(item.effectiveAccountShare)}
+                    <span className={styles.keyStatsQuotaValue}>{section.quotaRemainingLabel}</span>
+                  </div>
+                  <div className={styles.keyStatsQuotaItem}>
+                    <span className={styles.keyStatsQuotaLabel}>
+                      {t('monitor.key_stats.quota_reset')}
                     </span>
+                    <span className={styles.keyStatsQuotaValue}>{section.quotaResetLabel}</span>
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+
+              <div className={styles.keyStatsVisual}>
+                <div className={styles.donutWrapper}>
+                  <Doughnut
+                    data={{
+                      labels: section.slices.map((slice) => slice.label),
+                      datasets: [
+                        {
+                          data: section.slices.map((slice) => slice.value),
+                          backgroundColor: section.slices.map((slice) => slice.color),
+                          borderColor: isDark ? '#202020' : '#ffffff',
+                          borderWidth: 2,
+                        },
+                      ],
+                    }}
+                    options={buildChartOptions(section)}
+                  />
+                  <div className={styles.donutCenter}>
+                    <div className={styles.donutCenterValue}>
+                      {formatCompactTokenNumber(section.totalTokens)}
+                    </div>
+                    <div className={styles.donutLabel}>{section.totalLabel}</div>
+                  </div>
+                </div>
+
+                <div className={styles.legendList}>
+                  {section.slices.map((slice) => (
+                    <div key={`${section.id}-${slice.id}`} className={styles.legendItem}>
+                      <span
+                        className={styles.legendDot}
+                        style={{ backgroundColor: slice.color }}
+                      />
+                      <span className={styles.legendName} title={slice.title}>
+                        {slice.label}
+                      </span>
+                      <div className={styles.legendValueGroup}>
+                        <span className={styles.legendValue}>
+                          {slice.placeholder ? '--' : formatCompactTokenNumber(slice.value)}
+                        </span>
+                        <div className={styles.legendPercentList}>
+                          <span className={styles.legendPercentItem}>
+                            {section.shareLabel}:{' '}
+                            {slice.placeholder ? '--' : formatPercent(slice.percent)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          ))}
         </div>
+      ) : rows.length === 0 ? (
+        <div className={styles.emptyState}>{t('monitor.no_data')}</div>
       ) : viewMode === 'ranking' ? (
         <div className={styles.keyRankingList}>
           {chartRows.map((item, index) => {

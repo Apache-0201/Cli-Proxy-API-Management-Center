@@ -68,6 +68,7 @@ import {
   resolveCodexPlanType,
   resolveGeminiCliProjectId,
   formatCodexResetLabel,
+  resolveCodexResetAtMs,
   formatQuotaResetTime,
   formatKimiResetHint,
   buildAntigravityQuotaGroups,
@@ -262,9 +263,29 @@ const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): Codex
   ) => {
     if (!window) return;
     const resetLabel = formatCodexResetLabel(window);
+    const resetAtMs = resolveCodexResetAtMs(window);
     const usedPercentRaw = normalizeNumberValue(window.used_percent ?? window.usedPercent);
     const isLimitReached = Boolean(limitReached) || allowed === false;
     const usedPercent = usedPercentRaw ?? (isLimitReached && resetLabel !== '-' ? 100 : null);
+    const windowRecord = window as Record<string, unknown>;
+    const directRemainingAmount = [
+      windowRecord.remainingAmount,
+      windowRecord.remaining_amount,
+      windowRecord.remainingTokens,
+      windowRecord.remaining_tokens,
+      windowRecord.remaining,
+    ]
+      .map((value) => normalizeNumberValue(value))
+      .find((value) => value !== null) ?? null;
+    const limitAmount = [windowRecord.limitTokens, windowRecord.limit_tokens]
+      .map((value) => normalizeNumberValue(value))
+      .find((value) => value !== null) ?? null;
+    const usedAmount = [windowRecord.usedTokens, windowRecord.used_tokens]
+      .map((value) => normalizeNumberValue(value))
+      .find((value) => value !== null) ?? null;
+    const remainingAmount =
+      directRemainingAmount ??
+      (limitAmount !== null && usedAmount !== null ? Math.max(0, limitAmount - usedAmount) : null);
     windows.push({
       id,
       label,
@@ -272,6 +293,8 @@ const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): Codex
       labelParams,
       usedPercent,
       resetLabel,
+      remainingAmount,
+      resetAtMs,
     });
   };
 

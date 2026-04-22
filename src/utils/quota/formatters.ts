@@ -32,18 +32,24 @@ export function formatUnixSeconds(value: number | null): string {
   });
 }
 
-export function formatCodexResetLabel(window?: CodexUsageWindow | null): string {
-  if (!window) return '-';
+export function resolveCodexResetAtMs(window?: CodexUsageWindow | null): number | null {
+  if (!window) return null;
   const resetAt = normalizeNumberValue(window.reset_at ?? window.resetAt);
   if (resetAt !== null && resetAt > 0) {
-    return formatUnixSeconds(resetAt);
+    return resetAt * 1000;
   }
   const resetAfter = normalizeNumberValue(window.reset_after_seconds ?? window.resetAfterSeconds);
   if (resetAfter !== null && resetAfter > 0) {
     const targetSeconds = Math.floor(Date.now() / 1000 + resetAfter);
-    return formatUnixSeconds(targetSeconds);
+    return targetSeconds * 1000;
   }
-  return '-';
+  return null;
+}
+
+export function formatCodexResetLabel(window?: CodexUsageWindow | null): string {
+  const resetAtMs = resolveCodexResetAtMs(window);
+  if (!resetAtMs) return '-';
+  return formatUnixSeconds(Math.floor(resetAtMs / 1000));
 }
 
 export function createStatusError(message: string, status?: number): Error & { status?: number } {
