@@ -303,24 +303,29 @@ export function KeyTokenStats({
   }, [autoRefresh]);
 
   const selectOptions = useMemo(() => {
-    const options = [
+    const options: AuthBindingOption[] = [
       {
         value: '',
         label: t('monitor.key_stats.binding_unset'),
       },
-      ...authBindingOptions,
     ];
 
-    const seen = new Set(options.map((item) => item.value));
-    items.forEach((item) => {
-      const value = item.auth_index || '';
-      if (value && !seen.has(value)) {
-        options.push({ value, label: value, authIndex: value });
-        seen.add(value);
-      }
+    const seen = new Set<string>(['']);
+    authBindingOptions.forEach((option) => {
+      const value = option.value.trim();
+      if (!value || seen.has(value)) return;
+      options.push({
+        ...option,
+        value,
+        label: option.label || value,
+        ...(option.authIndex?.trim() ? { authIndex: option.authIndex.trim() } : {}),
+        ...(option.authIdentity?.trim() ? { authIdentity: option.authIdentity.trim() } : {}),
+      });
+      seen.add(value);
     });
+
     return options;
-  }, [authBindingOptions, items, t]);
+  }, [authBindingOptions, t]);
 
   const rows = useMemo<KeyTokenRow[]>(() => {
     return items.map((item) => {
@@ -329,12 +334,13 @@ export function KeyTokenStats({
         config?.authIdentity?.trim() || config?.authIndex?.trim() || defaultModelAccount.trim();
       const option = resolveBindingOption(configuredBinding, authBindingOptions);
       const bindingValue = option?.value ?? configuredBinding;
-      const bindingAuthIndex = option?.authIndex ?? config?.authIndex ?? item.auth_index ?? '';
+      const bindingAuthIndex = option?.authIndex ?? '';
       const bindingLabel =
-        (option?.label ?? bindingAuthIndex) ||
-        item.auth_index ||
-        t('monitor.key_stats.binding_unknown');
-      const effectiveAccountTokens = accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0;
+        option?.label ??
+        (configuredBinding ? t('monitor.key_stats.binding_missing') : t('monitor.key_stats.binding_unset'));
+      const effectiveAccountTokens = bindingAuthIndex
+        ? accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0
+        : 0;
       const boundKeyTokens =
         item.auth_tokens?.[bindingAuthIndex] ??
         (bindingAuthIndex === item.auth_index ? item.total_tokens : 0);
@@ -372,33 +378,28 @@ export function KeyTokenStats({
       seen.add(authIndex);
     });
 
-    rows.forEach((row) => {
-      const authIndex = row.bindingAuthIndex.trim();
-      if (!authIndex || seen.has(authIndex)) return;
-      scopes.push({ authIndex, label: row.bindingLabel || authIndex });
-      seen.add(authIndex);
-    });
-
     return scopes;
-  }, [authBindingOptions, rows]);
+  }, [authBindingOptions]);
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => compareRows(a, b, sortBy, sortDirection));
   }, [rows, sortBy, sortDirection]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageStart = sortedRows.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const pageEnd = sortedRows.length === 0 ? 0 : Math.min(safePage * pageSize, sortedRows.length);
-  const pagedRows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  const chartRows = useMemo(
+  const rankingRows = useMemo(
     () =>
       [...rows]
         .filter((item) => item.total_tokens > 0)
         .sort((a, b) => b.total_tokens - a.total_tokens),
     [rows]
   );
+
+  const activeRowCount = viewMode === 'ranking' ? rankingRows.length : sortedRows.length;
+  const totalPages = Math.max(1, Math.ceil(activeRowCount / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = activeRowCount === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEnd = activeRowCount === 0 ? 0 : Math.min(safePage * pageSize, activeRowCount);
+  const pagedRows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pagedRankingRows = rankingRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const donutSections = useMemo<KeyTokenDonutSection[]>(() => {
     const sections: KeyTokenDonutSection[] = [];
@@ -520,10 +521,10 @@ export function KeyTokenStats({
     }
     return (
       <span>
-        {prefix} · {t('monitor.logs.showing', { start: chartRows.length > 0 ? 1 : 0, end: chartRows.length, total: chartRows.length })}
+        {prefix} · {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: rankingRows.length })}
       </span>
     );
-  }, [chartRows.length, customRange, donutSections.length, pageEnd, pageStart, sortedRows.length, t, timeRange, viewMode]);
+  }, [customRange, donutSections.length, pageEnd, pageStart, rankingRows.length, sortedRows.length, t, timeRange, viewMode]);
 
   const buildChartOptions = (section: KeyTokenDonutSection) => ({
     responsive: true,
@@ -609,7 +610,7 @@ export function KeyTokenStats({
           <option value="30">{t('monitor.logs.refresh_30s')}</option>
         </select>
 
-        {viewMode === 'table' && (
+        {viewMode !== 'donut' && (
           <select
             className={styles.logSelect}
             value={pageSize}
@@ -696,26 +697,66 @@ export function KeyTokenStats({
       ) : rows.length === 0 ? (
         <div className={styles.emptyState}>{t('monitor.no_data')}</div>
       ) : viewMode === 'ranking' ? (
-        <div className={styles.keyRankingList}>
-          {chartRows.map((item, index) => {
-            const maxTokens = chartRows[0]?.total_tokens || 1;
-            const width = Math.max(4, (item.total_tokens / maxTokens) * 100);
-            return (
-              <div key={item.api_key} className={styles.keyRankingRow}>
-                <span className={styles.keyRankingIndex}>#{index + 1}</span>
-                <span className={styles.keyRankingName} title={item.api_key}>
-                  {item.displayName}
-                </span>
-                <div className={styles.keyRankingTrack}>
-                  <span className={styles.keyRankingBar} style={{ width: `${width}%` }} />
+        <>
+          <div className={styles.keyRankingList}>
+            {pagedRankingRows.map((item, index) => {
+              const maxTokens = rankingRows[0]?.total_tokens || 1;
+              const width = Math.max(4, (item.total_tokens / maxTokens) * 100);
+              return (
+                <div key={item.api_key} className={styles.keyRankingRow}>
+                  <span className={styles.keyRankingIndex}>
+                    #{(safePage - 1) * pageSize + index + 1}
+                  </span>
+                  <span className={styles.keyRankingName} title={item.api_key}>
+                    {item.displayName}
+                  </span>
+                  <div className={styles.keyRankingTrack}>
+                    <span className={styles.keyRankingBar} style={{ width: `${width}%` }} />
+                  </div>
+                  <span className={styles.keyRankingValue}>
+                    {formatCompactTokenNumber(item.total_tokens)}
+                  </span>
                 </div>
-                <span className={styles.keyRankingValue}>
-                  {formatCompactTokenNumber(item.total_tokens)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+
+          {totalPages > 0 && (
+            <div className={styles.pagination}>
+              <button
+                className={styles.pageBtn}
+                onClick={() => goToPage(1)}
+                disabled={safePage <= 1}
+              >
+                {t('monitor.logs.first_page')}
+              </button>
+              <button
+                className={styles.pageBtn}
+                onClick={() => goToPage(safePage - 1)}
+                disabled={safePage <= 1}
+              >
+                {t('monitor.logs.prev_page')}
+              </button>
+              <span className={styles.pageBtn}>
+                {t('monitor.logs.page_info', { current: safePage, total: totalPages })}
+              </span>
+              <button
+                className={styles.pageBtn}
+                onClick={() => goToPage(safePage + 1)}
+                disabled={safePage >= totalPages}
+              >
+                {t('monitor.logs.next_page')}
+              </button>
+              <button
+                className={styles.pageBtn}
+                onClick={() => goToPage(totalPages)}
+                disabled={safePage >= totalPages}
+              >
+                {t('monitor.logs.last_page')}
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <div className={styles.tableWrapper}>
@@ -756,6 +797,7 @@ export function KeyTokenStats({
                           onChange={(nextValue) =>
                             void handleBindingChange(item.api_key, nextValue)
                           }
+                          placeholder={item.bindingLabel}
                           disabled={!isAccountBind || savingKey === item.api_key}
                           ariaLabel={t('monitor.key_stats.header_binding')}
                         />

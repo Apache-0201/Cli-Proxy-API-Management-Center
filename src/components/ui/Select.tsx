@@ -46,9 +46,9 @@ export function Select({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
-  // Recalculate fixed coordinates on open so the dropdown can escape overflow containers.
-  useEffect(() => {
-    if (!open || !triggerRef.current) return;
+  const updateDropdownStyle = useCallback(() => {
+    if (!triggerRef.current) return;
+
     const rect = triggerRef.current.getBoundingClientRect();
     const viewportHeight = window.innerHeight;
     const placement = resolveSelectDropdownPlacement({
@@ -68,15 +68,25 @@ export function Select({
         ? { bottom: viewportHeight - rect.top + SELECT_DROPDOWN_OFFSET, top: 'auto' }
         : { top: rect.bottom + SELECT_DROPDOWN_OFFSET, bottom: 'auto' }),
     });
+  }, [options.length]);
 
-    const handleScrollOrResize = () => setOpen(false);
+  // Recalculate fixed coordinates on open so the dropdown can escape overflow containers.
+  useEffect(() => {
+    if (!open || !triggerRef.current) return;
+
+    updateDropdownStyle();
+
+    const handleScrollOrResize = () => {
+      updateDropdownStyle();
+    };
+
     window.addEventListener('scroll', handleScrollOrResize, true);
     window.addEventListener('resize', handleScrollOrResize);
     return () => {
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
     };
-  }, [open, options.length]);
+  }, [open, updateDropdownStyle]);
 
   useEffect(() => {
     if (!open || disabled) return;
