@@ -698,17 +698,24 @@ export function KeyTokenStats({
         <div className={styles.emptyState}>{t('monitor.no_data')}</div>
       ) : viewMode === 'ranking' ? (
         <>
-          <div className={styles.keyRankingList}>
+          <div className={styles.tableWrapper}>
+            <div className={styles.keyRankingList}>
             {pagedRankingRows.map((item, index) => {
               const maxTokens = rankingRows[0]?.total_tokens || 1;
               const width = Math.max(4, (item.total_tokens / maxTokens) * 100);
+              const rank = (safePage - 1) * pageSize + index + 1;
               return (
                 <div key={item.api_key} className={styles.keyRankingRow}>
-                  <span className={styles.keyRankingIndex}>
-                    #{(safePage - 1) * pageSize + index + 1}
-                  </span>
-                  <span className={styles.keyRankingName} title={item.api_key}>
-                    {item.displayName}
+                  <span className={styles.keyRankingIndex}>#{rank}</span>
+                  <span className={styles.keyRankingNameGroup}>
+                    {rank === 1 && (
+                      <span className={styles.keyRankingCrown} aria-hidden="true">
+                        👑
+                      </span>
+                    )}
+                    <span className={styles.keyRankingName} title={item.api_key}>
+                      {item.displayName}
+                    </span>
                   </span>
                   <div className={styles.keyRankingTrack}>
                     <span className={styles.keyRankingBar} style={{ width: `${width}%` }} />
@@ -719,6 +726,7 @@ export function KeyTokenStats({
                 </div>
               );
             })}
+            </div>
           </div>
 
           {totalPages > 0 && (
