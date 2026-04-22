@@ -38,7 +38,7 @@
       "token_share": "Token 占比"
     },
     "key_stats": {
-      "title": "Key Token 监控",
+      "title": "Token消耗监控",
       "view_table": "明细",
       "view_donut": "环形图",
       "view_ranking": "排名图",

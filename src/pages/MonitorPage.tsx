@@ -29,10 +29,7 @@ import { providersApi, authFilesApi, configFileApi } from '@/services/api';
 import { KpiCards } from '@/components/monitor/KpiCards';
 import { ModelDistributionChart } from '@/components/monitor/ModelDistributionChart';
 import { DailyTrendChart } from '@/components/monitor/DailyTrendChart';
-import { HourlyModelChart } from '@/components/monitor/HourlyModelChart';
 import { HourlyTokenChart } from '@/components/monitor/HourlyTokenChart';
-import { ChannelStats } from '@/components/monitor/ChannelStats';
-import { FailureAnalysis } from '@/components/monitor/FailureAnalysis';
 import { RequestLogs } from '@/components/monitor/RequestLogs';
 import { ServiceHealthCard } from '@/components/monitor/ServiceHealthCard';
 import { KeyTokenStats } from '@/components/monitor/KeyTokenStats';
@@ -99,7 +96,6 @@ export function MonitorPage() {
   const [apiFilter, setApiFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [providerMap, setProviderMap] = useState<Record<string, string>>({});
-  const [providerModels, setProviderModels] = useState<Record<string, Set<string>>>({});
   const [providerTypeMap, setProviderTypeMap] = useState<Record<string, string>>({});
   const [apiKeyNameMap, setApiKeyNameMap] = useState<Record<string, string>>({});
   const [apiKeyConfigMap, setApiKeyConfigMap] = useState<Record<string, ApiKeyConfigInfo>>({});
@@ -112,7 +108,6 @@ export function MonitorPage() {
   const loadProviderMap = useCallback(async () => {
     try {
       const map: Record<string, string> = {};
-      const modelsMap: Record<string, Set<string>> = {};
       const typeMap: Record<string, string> = {};
 
       // 并行加载所有提供商配置
@@ -137,23 +132,16 @@ export function MonitorPage() {
       // 处理 OpenAI 兼容提供商
       openaiProviders.forEach((provider) => {
         const providerName = provider.headers?.['X-Provider'] || provider.name || 'unknown';
-        const modelSet = new Set<string>();
-        (provider.models || []).forEach((m) => {
-          if (m.alias) modelSet.add(m.alias);
-          if (m.name) modelSet.add(m.name);
-        });
         const apiKeyEntries = provider.apiKeyEntries || [];
         apiKeyEntries.forEach((entry) => {
           const apiKey = entry.apiKey;
           if (apiKey) {
             map[apiKey] = providerName;
-            modelsMap[apiKey] = modelSet;
             typeMap[apiKey] = 'OpenAI';
           }
         });
         if (provider.name) {
           map[provider.name] = providerName;
-          modelsMap[provider.name] = modelSet;
           typeMap[provider.name] = 'OpenAI';
         }
       });
@@ -175,15 +163,6 @@ export function MonitorPage() {
           const providerName = config.prefix?.trim() || 'Claude';
           map[apiKey] = providerName;
           typeMap[apiKey] = 'Claude';
-          // 存储模型集合
-          if (config.models && config.models.length > 0) {
-            const modelSet = new Set<string>();
-            config.models.forEach((m) => {
-              if (m.alias) modelSet.add(m.alias);
-              if (m.name) modelSet.add(m.name);
-            });
-            modelsMap[apiKey] = modelSet;
-          }
         }
       });
 
@@ -194,14 +173,6 @@ export function MonitorPage() {
           const providerName = config.prefix?.trim() || 'Codex';
           map[apiKey] = providerName;
           typeMap[apiKey] = 'Codex';
-          if (config.models && config.models.length > 0) {
-            const modelSet = new Set<string>();
-            config.models.forEach((m) => {
-              if (m.alias) modelSet.add(m.alias);
-              if (m.name) modelSet.add(m.name);
-            });
-            modelsMap[apiKey] = modelSet;
-          }
         }
       });
 
@@ -212,14 +183,6 @@ export function MonitorPage() {
           const providerName = config.prefix?.trim() || 'Vertex';
           map[apiKey] = providerName;
           typeMap[apiKey] = 'Vertex';
-          if (config.models && config.models.length > 0) {
-            const modelSet = new Set<string>();
-            config.models.forEach((m) => {
-              if (m.alias) modelSet.add(m.alias);
-              if (m.name) modelSet.add(m.name);
-            });
-            modelsMap[apiKey] = modelSet;
-          }
         }
       });
 
@@ -246,7 +209,6 @@ export function MonitorPage() {
       });
 
       setProviderMap(map);
-      setProviderModels(modelsMap);
       setProviderTypeMap(typeMap);
       setApiKeyNameMap(configYaml ? buildApiKeyNameMap(configYaml) : {});
       setApiKeyConfigMap(configYaml ? buildApiKeyConfigMap(configYaml) : {});
@@ -382,27 +344,10 @@ export function MonitorPage() {
       </div>
 
       {/* 小时级图表 */}
-      <HourlyModelChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
       <HourlyTokenChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
 
       {/* 服务健康热力图 */}
       <ServiceHealthCard />
-
-      {/* 统计表格 */}
-      <div className={styles.statsGrid}>
-        <ChannelStats
-          refreshKey={refreshKey}
-          loading={loading}
-          providerMap={providerMap}
-          providerModels={providerModels}
-        />
-        <FailureAnalysis
-          refreshKey={refreshKey}
-          loading={loading}
-          providerMap={providerMap}
-          providerModels={providerModels}
-        />
-      </div>
 
       <RequestLogs
         refreshKey={refreshKey}

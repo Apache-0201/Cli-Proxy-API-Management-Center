@@ -38,7 +38,7 @@
       "token_share": "Token Share"
     },
     "key_stats": {
-      "title": "Key Token Monitor",
+      "title": "Token Usage Monitor",
       "view_table": "Details",
       "view_donut": "Donut",
       "view_ranking": "Ranking",
