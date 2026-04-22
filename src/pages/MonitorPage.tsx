@@ -27,8 +27,6 @@ import {
 import { useThemeStore } from '@/stores';
 import { providersApi, authFilesApi, configFileApi } from '@/services/api';
 import { KpiCards } from '@/components/monitor/KpiCards';
-import { ModelDistributionChart } from '@/components/monitor/ModelDistributionChart';
-import { DailyTrendChart } from '@/components/monitor/DailyTrendChart';
 import { HourlyTokenChart } from '@/components/monitor/HourlyTokenChart';
 import { RequestLogs } from '@/components/monitor/RequestLogs';
 import { ServiceHealthCard } from '@/components/monitor/ServiceHealthCard';
@@ -336,12 +334,6 @@ export function MonitorPage() {
         defaultModelAccount={defaultModelAccount}
         onConfigChanged={loadData}
       />
-
-      {/* 图表区域 */}
-      <div className={styles.chartsGrid}>
-        <ModelDistributionChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
-        <DailyTrendChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
-      </div>
 
       {/* 小时级图表 */}
       <HourlyTokenChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
