@@ -324,13 +324,21 @@ export function KeyTokenStats({
             label: (context: TooltipItem<'doughnut'>) => {
               const value =
                 typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
-              return `${value.toLocaleString('zh-CN')} Token (${formatPercent(calcShare(value, totalTokens))})`;
+              return `${value.toLocaleString('zh-CN')} Token`;
+            },
+            afterLabel: (context: TooltipItem<'doughnut'>) => {
+              const row = donutRows[context.dataIndex];
+              if (!row) return [];
+              return [
+                `${t('monitor.key_stats.header_total_share')}: ${formatPercent(row.effectiveTotalShare)}`,
+                `${t('monitor.key_stats.header_account_share')}: ${formatPercent(row.effectiveAccountShare)}`,
+              ];
             },
           },
         },
       },
     }),
-    [isDark, totalTokens]
+    [donutRows, isDark, t]
   );
 
   useEffect(() => {
@@ -496,10 +504,20 @@ export function KeyTokenStats({
                 <span className={styles.legendName} title={item.api_key}>
                   {item.displayName}
                 </span>
-                <span className={styles.legendValue}>
-                  {formatCompactTokenNumber(item.total_tokens)} (
-                  {formatPercent(item.effectiveTotalShare)})
-                </span>
+                <div className={styles.legendValueGroup}>
+                  <span className={styles.legendValue}>
+                    {formatCompactTokenNumber(item.total_tokens)}
+                  </span>
+                  <div className={styles.legendPercentList}>
+                    <span className={styles.legendPercentItem}>
+                      {t('monitor.key_stats.header_total_share')}: {formatPercent(item.effectiveTotalShare)}
+                    </span>
+                    <span className={styles.legendPercentItem}>
+                      {t('monitor.key_stats.header_account_share')}:{' '}
+                      {formatPercent(item.effectiveAccountShare)}
+                    </span>
+                  </div>
+                </div>
               </div>
             ))}
           </div>
