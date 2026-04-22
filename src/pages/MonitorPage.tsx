@@ -13,12 +13,17 @@ import {
   Title,
   Tooltip,
   Legend,
-  Filler
+  Filler,
 } from 'chart.js';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { buildApiKeyNameMap } from '@/hooks/useVisualConfig';
+import {
+  buildApiKeyConfigMap,
+  buildApiKeyNameMap,
+  getRoutingBindingConfig,
+  type ApiKeyConfigInfo,
+} from '@/hooks/useVisualConfig';
 import { useThemeStore } from '@/stores';
 import { providersApi, authFilesApi, configFileApi } from '@/services/api';
 import { KpiCards } from '@/components/monitor/KpiCards';
@@ -30,6 +35,9 @@ import { ChannelStats } from '@/components/monitor/ChannelStats';
 import { FailureAnalysis } from '@/components/monitor/FailureAnalysis';
 import { RequestLogs } from '@/components/monitor/RequestLogs';
 import { ServiceHealthCard } from '@/components/monitor/ServiceHealthCard';
+import { KeyTokenStats } from '@/components/monitor/KeyTokenStats';
+import type { AuthBindingOption, VisualConfigValues } from '@/types/visualConfig';
+import type { AuthFileItem } from '@/types/authFile';
 import styles from './MonitorPage.module.scss';
 
 // 注册 Chart.js 组件
@@ -51,6 +59,34 @@ ChartJS.register(
 // 时间范围选项
 export type TimeRange = 'yesterday' | 'dayBeforeYesterday' | 1 | 7 | 14 | 30;
 
+function shortenAuthFileName(name: string): string {
+  let s = name.endsWith('.json') ? name.slice(0, -5) : name;
+  if (s.endsWith('-team')) s = s.slice(0, -5);
+  const atIdx = s.indexOf('@');
+  if (atIdx !== -1) s = s.slice(0, atIdx);
+  const parts = s.split('-').filter(Boolean);
+  if (parts.length <= 2) return s;
+  return `${parts[0]}-${parts[parts.length - 1]}`;
+}
+
+function buildAuthBindingOptions(authFiles: AuthFileItem[]): AuthBindingOption[] {
+  return authFiles.flatMap((file) => {
+    const idx = file['auth_index'] ?? file.authIndex;
+    const identity = file['auth_identity'] ?? file.authIdentity;
+    if (idx == null || String(idx).trim() === '') return [];
+    const authIndex = String(idx).trim();
+    const authIdentity = typeof identity === 'string' ? identity.trim() : '';
+    return [
+      {
+        value: authIdentity || authIndex,
+        label: `${shortenAuthFileName(file.name)} (${authIndex})`,
+        authIndex,
+        ...(authIdentity ? { authIdentity } : {}),
+      },
+    ];
+  });
+}
+
 export function MonitorPage() {
   const { t } = useTranslation();
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
@@ -66,6 +102,11 @@ export function MonitorPage() {
   const [providerModels, setProviderModels] = useState<Record<string, Set<string>>>({});
   const [providerTypeMap, setProviderTypeMap] = useState<Record<string, string>>({});
   const [apiKeyNameMap, setApiKeyNameMap] = useState<Record<string, string>>({});
+  const [apiKeyConfigMap, setApiKeyConfigMap] = useState<Record<string, ApiKeyConfigInfo>>({});
+  const [authBindingOptions, setAuthBindingOptions] = useState<AuthBindingOption[]>([]);
+  const [routingStrategy, setRoutingStrategy] =
+    useState<VisualConfigValues['routingStrategy']>('round-robin');
+  const [defaultModelAccount, setDefaultModelAccount] = useState('');
 
   // 加载渠道名称映射（支持所有提供商类型）
   const loadProviderMap = useCallback(async () => {
@@ -208,6 +249,11 @@ export function MonitorPage() {
       setProviderModels(modelsMap);
       setProviderTypeMap(typeMap);
       setApiKeyNameMap(configYaml ? buildApiKeyNameMap(configYaml) : {});
+      setApiKeyConfigMap(configYaml ? buildApiKeyConfigMap(configYaml) : {});
+      setAuthBindingOptions(buildAuthBindingOptions(authFiles));
+      const bindingConfig = getRoutingBindingConfig(configYaml);
+      setRoutingStrategy(bindingConfig.routingStrategy);
+      setDefaultModelAccount(bindingConfig.defaultModelAccount);
     } catch (err) {
       console.warn('Monitor: Failed to load provider map:', err);
     }
@@ -262,12 +308,7 @@ export function MonitorPage() {
       <div className={styles.header}>
         <h1 className={styles.pageTitle}>{t('monitor.title')}</h1>
         <div className={styles.headerActions}>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={loadData}
-            disabled={loading}
-          >
+          <Button variant="secondary" size="sm" onClick={loadData} disabled={loading}>
             {loading ? t('common.loading') : t('common.refresh')}
           </Button>
         </div>
@@ -322,6 +363,18 @@ export function MonitorPage() {
       {/* KPI 卡片 */}
       <KpiCards timeRange={timeRange} apiFilter={apiFilter} />
 
+      <KeyTokenStats
+        refreshKey={refreshKey}
+        loading={loading}
+        apiFilter={apiFilter}
+        isDark={isDark}
+        apiKeyConfigMap={apiKeyConfigMap}
+        authBindingOptions={authBindingOptions}
+        isAccountBind={routingStrategy === 'account-bind'}
+        defaultModelAccount={defaultModelAccount}
+        onConfigChanged={loadData}
+      />
+
       {/* 图表区域 */}
       <div className={styles.chartsGrid}>
         <ModelDistributionChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
@@ -337,8 +390,18 @@ export function MonitorPage() {
 
       {/* 统计表格 */}
       <div className={styles.statsGrid}>
-        <ChannelStats refreshKey={refreshKey} loading={loading} providerMap={providerMap} providerModels={providerModels} />
-        <FailureAnalysis refreshKey={refreshKey} loading={loading} providerMap={providerMap} providerModels={providerModels} />
+        <ChannelStats
+          refreshKey={refreshKey}
+          loading={loading}
+          providerMap={providerMap}
+          providerModels={providerModels}
+        />
+        <FailureAnalysis
+          refreshKey={refreshKey}
+          loading={loading}
+          providerMap={providerMap}
+          providerModels={providerModels}
+        />
       </div>
 
       <RequestLogs

@@ -210,6 +210,27 @@ export interface MonitorKeyStatsResponse {
   };
 }
 
+export interface MonitorKeyTokenStatsItem {
+  api_key: string;
+  auth_index: string;
+  requests: number;
+  total_tokens: number;
+  account_tokens: number;
+  account_token_share: number;
+  total_token_share: number;
+}
+
+export interface MonitorKeyTokenStatsResponse {
+  items: MonitorKeyTokenStatsItem[];
+  total: number;
+  total_tokens: number;
+  account_totals: Record<string, number>;
+  time_range?: {
+    start_time?: string;
+    end_time?: string;
+  };
+}
+
 export interface MonitorRequestDetailItem {
   timestamp: string;
   method: string;
@@ -254,17 +275,31 @@ export const monitorApi = {
   getKpi: (params: MonitorTimeRangeQuery = {}) =>
     apiClient.get<MonitorKpiData>('/custom/monitor/kpi', { params, timeout: MONITOR_TIMEOUT_MS }),
 
-  getModelDistribution: (params: MonitorTimeRangeQuery & { sort?: 'requests' | 'tokens'; limit?: number } = {}) =>
-    apiClient.get<{ items: MonitorModelDistributionItem[] }>('/custom/monitor/model-distribution', { params, timeout: MONITOR_TIMEOUT_MS }),
+  getModelDistribution: (
+    params: MonitorTimeRangeQuery & { sort?: 'requests' | 'tokens'; limit?: number } = {}
+  ) =>
+    apiClient.get<{ items: MonitorModelDistributionItem[] }>('/custom/monitor/model-distribution', {
+      params,
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
 
   getDailyTrend: (params: MonitorTimeRangeQuery = {}) =>
-    apiClient.get<{ items: MonitorDailyTrendItem[] }>('/custom/monitor/daily-trend', { params, timeout: MONITOR_TIMEOUT_MS }),
+    apiClient.get<{ items: MonitorDailyTrendItem[] }>('/custom/monitor/daily-trend', {
+      params,
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
 
   getHourlyModels: (params: MonitorTimeRangeQuery & { hours?: number; limit?: number } = {}) =>
-    apiClient.get<MonitorHourlyModelsData>('/custom/monitor/hourly-models', { params, timeout: MONITOR_TIMEOUT_MS }),
+    apiClient.get<MonitorHourlyModelsData>('/custom/monitor/hourly-models', {
+      params,
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
 
   getHourlyTokens: (params: MonitorTimeRangeQuery & { hours?: number } = {}) =>
-    apiClient.get<MonitorHourlyTokensData>('/custom/monitor/hourly-tokens', { params, timeout: MONITOR_TIMEOUT_MS }),
+    apiClient.get<MonitorHourlyTokensData>('/custom/monitor/hourly-tokens', {
+      params,
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
 
   getServiceHealth: () =>
     apiClient.get<MonitorServiceHealthData>('/custom/monitor/service-health', {
@@ -273,6 +308,12 @@ export const monitorApi = {
 
   getKeyStats: () =>
     apiClient.get<MonitorKeyStatsResponse>('/custom/monitor/key-stats', {
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
+
+  getKeyTokenStats: (params: MonitorTimeRangeQuery = {}) =>
+    apiClient.get<MonitorKeyTokenStatsResponse>('/custom/monitor/key-token-stats', {
+      params,
       timeout: MONITOR_TIMEOUT_MS,
     }),
 

@@ -37,6 +37,24 @@
       "request_share": "请求占比",
       "token_share": "Token 占比"
     },
+    "key_stats": {
+      "title": "Key Token 监控",
+      "view_table": "明细",
+      "view_donut": "环形图",
+      "view_ranking": "排名图",
+      "header_key": "Key",
+      "header_binding": "当前绑定账号",
+      "header_tokens": "Token 消耗",
+      "header_account_share": "账号内占比",
+      "header_total_share": "总量占比",
+      "total_share": "总量占比",
+      "binding_unset": "默认绑定",
+      "binding_unknown": "未绑定",
+      "binding_saved": "绑定账号已更新",
+      "binding_save_failed": "绑定账号更新失败",
+      "binding_no_change": "未找到可更新的 Key",
+      "account_bind_only": "当前不是 Account Bind 策略，绑定切换不会生效；请先在配置面板切换路由策略。"
+    },
     "trend": {
       "title": "每日用量趋势",
       "subtitle": "请求数与 Token 用量趋势",

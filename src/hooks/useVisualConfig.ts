@@ -227,6 +227,17 @@ type ApiKeysStorageMetadata = {
   syncLegacy: boolean;
 };
 
+export type ApiKeyConfigInfo = {
+  name: string;
+  authIndex?: string;
+  authIdentity?: string;
+};
+
+export type RoutingBindingConfig = {
+  routingStrategy: VisualConfigValues['routingStrategy'];
+  defaultModelAccount: string;
+};
+
 const DEFAULT_API_KEYS_STORAGE_METADATA: ApiKeysStorageMetadata = {
   source: 'legacy',
   entryMode: 'string',
@@ -248,6 +259,133 @@ function deleteIfMapEmpty(doc: YamlDocument, path: YamlPath): void {
   const value = doc.getIn(path, true);
   if (!isMap(value)) return;
   if (value.items.length === 0) doc.deleteIn(path);
+}
+
+function setApiKeyEntriesInDoc(
+  doc: YamlDocument,
+  entries: ProxyApiKeyEntry[],
+  metadata: ApiKeysStorageMetadata,
+  includeBindings: boolean
+): void {
+  const builtEntries = buildApiKeyEntries(entries, metadata, includeBindings);
+  const keyCount = entries.length;
+  const legacyKeys = entries.map((e) => e.key);
+
+  if (metadata.source === 'auth-provider') {
+    ensureMapInDoc(doc, ['auth']);
+    ensureMapInDoc(doc, ['auth', 'providers']);
+    ensureMapInDoc(doc, ['auth', 'providers', 'config-api-key']);
+
+    const providerListKey = metadata.providerListKey ?? 'api-key-entries';
+    const providerPath = ['auth', 'providers', 'config-api-key', providerListKey];
+
+    if (keyCount > 0) {
+      doc.setIn(providerPath, builtEntries);
+    } else if (docHas(doc, providerPath)) {
+      doc.deleteIn(providerPath);
+    }
+
+    deleteIfMapEmpty(doc, ['auth', 'providers', 'config-api-key']);
+    deleteIfMapEmpty(doc, ['auth', 'providers']);
+    deleteIfMapEmpty(doc, ['auth']);
+
+    if (metadata.syncLegacy) {
+      if (keyCount > 0) {
+        doc.setIn(['api-keys'], legacyKeys);
+      } else if (docHas(doc, ['api-keys'])) {
+        doc.deleteIn(['api-keys']);
+      }
+    }
+  } else if (keyCount > 0) {
+    doc.setIn(['api-keys'], builtEntries);
+  } else if (docHas(doc, ['api-keys'])) {
+    doc.deleteIn(['api-keys']);
+  }
+}
+
+export function buildApiKeyConfigMap(yamlContent: string): Record<string, ApiKeyConfigInfo> {
+  try {
+    const parsedRaw: unknown = parseYaml(yamlContent) || {};
+    const parsed = asRecord(parsedRaw) ?? {};
+    const { entries } = resolveApiKeysStorage(parsed);
+    const map: Record<string, ApiKeyConfigInfo> = {};
+    for (const { key, name, authIndex, authIdentity } of entries) {
+      map[key] = {
+        name,
+        ...(authIndex ? { authIndex } : {}),
+        ...(authIdentity ? { authIdentity } : {}),
+      };
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export function getRoutingBindingConfig(yamlContent: string): RoutingBindingConfig {
+  try {
+    const parsedRaw: unknown = parseYaml(yamlContent) || {};
+    const parsed = asRecord(parsedRaw) ?? {};
+    const routing = asRecord(parsed.routing);
+    const rawStrategy = typeof routing?.strategy === 'string' ? routing.strategy.trim() : '';
+    const routingStrategy: VisualConfigValues['routingStrategy'] =
+      rawStrategy === 'fill-first'
+        ? 'fill-first'
+        : rawStrategy === 'sf' || rawStrategy === 'sequential-fill'
+          ? 'sf'
+          : rawStrategy === 'account-bind'
+            ? 'account-bind'
+            : 'round-robin';
+    return {
+      routingStrategy,
+      defaultModelAccount:
+        typeof routing?.['default-model-account'] === 'string'
+          ? routing['default-model-account'].trim()
+          : '',
+    };
+  } catch {
+    return { routingStrategy: 'round-robin', defaultModelAccount: '' };
+  }
+}
+
+export function updateApiKeyAuthBindingInYaml(
+  yamlContent: string,
+  apiKey: string,
+  binding: Pick<ProxyApiKeyEntry, 'authIndex' | 'authIdentity'>
+): string {
+  try {
+    const doc = parseDocument(yamlContent);
+    if (doc.errors.length > 0) return yamlContent;
+    if (!isMap(doc.contents)) {
+      doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
+    }
+
+    const parsedRaw: unknown = parseYaml(yamlContent) || {};
+    const parsed = asRecord(parsedRaw) ?? {};
+    const apiKeysStorage = resolveApiKeysStorage(parsed);
+    const targetKey = apiKey.trim();
+    if (!targetKey) return yamlContent;
+
+    let found = false;
+    const entries = apiKeysStorage.entries.map((entry) => {
+      if (entry.key !== targetKey) {
+        return { ...entry, id: makeClientId() };
+      }
+      found = true;
+      return {
+        ...entry,
+        id: makeClientId(),
+        authIndex: binding.authIndex?.trim() || undefined,
+        authIdentity: binding.authIdentity?.trim() || undefined,
+      };
+    });
+
+    if (!found) return yamlContent;
+    setApiKeyEntriesInDoc(doc, entries, apiKeysStorage.metadata, true);
+    return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  } catch {
+    return yamlContent;
+  }
 }
 
 function setBooleanInDoc(doc: YamlDocument, path: YamlPath, value: boolean): void {
@@ -709,44 +847,12 @@ export function useVisualConfig() {
             }))
           );
         if (apiKeyEntriesChanged || (!includeApiKeyBindings && hasApiKeyBindings)) {
-          const builtEntries = buildApiKeyEntries(
+          setApiKeyEntriesInDoc(
+            doc,
             values.apiKeyEntries,
             apiKeysStorageMetadata,
             includeApiKeyBindings
           );
-          const keyCount = values.apiKeyEntries.length;
-          const legacyKeys = values.apiKeyEntries.map((e) => e.key);
-
-          if (apiKeysStorageMetadata.source === 'auth-provider') {
-            ensureMapInDoc(doc, ['auth']);
-            ensureMapInDoc(doc, ['auth', 'providers']);
-            ensureMapInDoc(doc, ['auth', 'providers', 'config-api-key']);
-
-            const providerListKey = apiKeysStorageMetadata.providerListKey ?? 'api-key-entries';
-            const providerPath = ['auth', 'providers', 'config-api-key', providerListKey];
-
-            if (keyCount > 0) {
-              doc.setIn(providerPath, builtEntries);
-            } else if (docHas(doc, providerPath)) {
-              doc.deleteIn(providerPath);
-            }
-
-            deleteIfMapEmpty(doc, ['auth', 'providers', 'config-api-key']);
-            deleteIfMapEmpty(doc, ['auth', 'providers']);
-            deleteIfMapEmpty(doc, ['auth']);
-
-            if (apiKeysStorageMetadata.syncLegacy) {
-              if (keyCount > 0) {
-                doc.setIn(['api-keys'], legacyKeys);
-              } else if (docHas(doc, ['api-keys'])) {
-                doc.deleteIn(['api-keys']);
-              }
-            }
-          } else if (keyCount > 0) {
-            doc.setIn(['api-keys'], builtEntries);
-          } else if (docHas(doc, ['api-keys'])) {
-            doc.deleteIn(['api-keys']);
-          }
         }
 
         setBooleanInDoc(doc, ['debug'], values.debug);

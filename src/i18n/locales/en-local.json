@@ -37,6 +37,24 @@
       "request_share": "Request Share",
       "token_share": "Token Share"
     },
+    "key_stats": {
+      "title": "Key Token Monitor",
+      "view_table": "Details",
+      "view_donut": "Donut",
+      "view_ranking": "Ranking",
+      "header_key": "Key",
+      "header_binding": "Bound Account",
+      "header_tokens": "Token Usage",
+      "header_account_share": "Account Share",
+      "header_total_share": "Total Share",
+      "total_share": "Total Share",
+      "binding_unset": "Default binding",
+      "binding_unknown": "Unbound",
+      "binding_saved": "Bound account updated",
+      "binding_save_failed": "Failed to update bound account",
+      "binding_no_change": "No updatable key found",
+      "account_bind_only": "Account switching only takes effect under the Account Bind routing strategy. Switch the strategy in the config panel first."
+    },
     "trend": {
       "title": "Daily Usage Trend",
       "subtitle": "Requests and Token usage trend",
