@@ -62,6 +62,7 @@
       "quota_per_account": "Check per account",
       "quota_unavailable": "Unavailable",
       "charts_summary": "{{count}} pie charts",
+      "refresh_hourly": "Updates every hour",
       "binding_unset": "Default binding",
       "binding_unknown": "Unbound",
       "binding_missing": "Bound account missing",

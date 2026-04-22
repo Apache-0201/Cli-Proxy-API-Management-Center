@@ -87,6 +87,7 @@ const COLORS = [
 const OTHER_COLOR = 'rgba(148, 163, 184, 0.42)';
 const EMPTY_COLOR = 'rgba(148, 163, 184, 0.18)';
 const DONUT_TOP_LIMIT = 8;
+const HOURLY_REFRESH_MS = 60 * 60 * 1000;
 
 function calcShare(part: number, total: number): number {
   if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;
@@ -227,13 +228,11 @@ export function KeyTokenStats({
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const fetchDataRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hourlyRefreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [viewMode, setViewMode] = useState<KeyStatsView>('table');
   const [timeRange, setTimeRange] = useState<TimeRange>(1);
   const [customRange, setCustomRange] = useState<DateRange | undefined>();
-  const [autoRefresh, setAutoRefresh] = useState(10);
-  const [countdown, setCountdown] = useState(0);
   const [items, setItems] = useState<MonitorKeyTokenStatsItem[]>([]);
   const [totalTokens, setTotalTokens] = useState(0);
   const [accountTotals, setAccountTotals] = useState<Record<string, number>>({});
@@ -243,6 +242,7 @@ export function KeyTokenStats({
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [rankingAnimationSeed, setRankingAnimationSeed] = useState(0);
 
   const fetchStats = useCallback(async () => {
     setStatsLoading(true);
@@ -273,34 +273,22 @@ export function KeyTokenStats({
   }, [fetchStats, refreshKey]);
 
   useEffect(() => {
-    if (countdownRef.current) {
-      clearInterval(countdownRef.current);
-      countdownRef.current = null;
+    if (hourlyRefreshRef.current) {
+      clearInterval(hourlyRefreshRef.current);
+      hourlyRefreshRef.current = null;
     }
 
-    if (autoRefresh <= 0) {
-      setCountdown(0);
-      return;
-    }
-
-    setCountdown(autoRefresh);
-    countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          void fetchDataRef.current();
-          return autoRefresh;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    hourlyRefreshRef.current = setInterval(() => {
+      void fetchDataRef.current();
+    }, HOURLY_REFRESH_MS);
 
     return () => {
-      if (countdownRef.current) {
-        clearInterval(countdownRef.current);
-        countdownRef.current = null;
+      if (hourlyRefreshRef.current) {
+        clearInterval(hourlyRefreshRef.current);
+        hourlyRefreshRef.current = null;
       }
     };
-  }, [autoRefresh]);
+  }, []);
 
   const selectOptions = useMemo(() => {
     const options: AuthBindingOption[] = [
@@ -453,6 +441,13 @@ export function KeyTokenStats({
     setSortDirection(field === 'api_key' || field === 'binding' ? 'asc' : 'desc');
   };
 
+  const handleViewModeChange = (nextView: KeyStatsView) => {
+    if (nextView === 'ranking') {
+      setRankingAnimationSeed((prev) => prev + 1);
+    }
+    setViewMode(nextView);
+  };
+
   const handleBindingChange = async (apiKey: string, nextValue: string) => {
     if (!isAccountBind) return;
     setSavingKey(apiKey);
@@ -477,11 +472,9 @@ export function KeyTokenStats({
     }
   };
 
-  const getCountdownText = () => {
+  const getRefreshText = () => {
     if (statsLoading) return t('monitor.logs.refreshing');
-    if (autoRefresh === 0) return t('monitor.logs.manual_refresh');
-    if (countdown > 0) return t('monitor.logs.refresh_in_seconds', { seconds: countdown });
-    return t('monitor.logs.refreshing');
+    return t('monitor.key_stats.refresh_hourly');
   };
 
   const goToPage = (nextPage: number) => {
@@ -575,40 +568,28 @@ export function KeyTokenStats({
         <div className={styles.chartControls}>
           <button
             className={`${styles.chartControlBtn} ${viewMode === 'table' ? styles.active : ''}`}
-            onClick={() => setViewMode('table')}
+            onClick={() => handleViewModeChange('table')}
             type="button"
           >
             {t('monitor.key_stats.view_table')}
           </button>
           <button
             className={`${styles.chartControlBtn} ${viewMode === 'donut' ? styles.active : ''}`}
-            onClick={() => setViewMode('donut')}
+            onClick={() => handleViewModeChange('donut')}
             type="button"
           >
             {t('monitor.key_stats.view_donut')}
           </button>
           <button
             className={`${styles.chartControlBtn} ${viewMode === 'ranking' ? styles.active : ''}`}
-            onClick={() => setViewMode('ranking')}
+            onClick={() => handleViewModeChange('ranking')}
             type="button"
           >
             {t('monitor.key_stats.view_ranking')}
           </button>
         </div>
 
-        <span className={styles.logLastUpdate}>{getCountdownText()}</span>
-
-        <select
-          className={styles.logSelect}
-          value={autoRefresh}
-          onChange={(e) => setAutoRefresh(Number(e.target.value))}
-        >
-          <option value="0">{t('monitor.logs.manual_refresh')}</option>
-          <option value="5">{t('monitor.logs.refresh_5s')}</option>
-          <option value="10">{t('monitor.logs.refresh_10s')}</option>
-          <option value="15">{t('monitor.logs.refresh_15s')}</option>
-          <option value="30">{t('monitor.logs.refresh_30s')}</option>
-        </select>
+        <span className={styles.logLastUpdate}>{getRefreshText()}</span>
 
         {viewMode !== 'donut' && (
           <select
@@ -718,7 +699,11 @@ export function KeyTokenStats({
                     </span>
                   </span>
                   <div className={styles.keyRankingTrack}>
-                    <span className={styles.keyRankingBar} style={{ width: `${width}%` }} />
+                    <span
+                      key={`${item.api_key}-${rankingAnimationSeed}`}
+                      className={`${styles.keyRankingBar} ${styles.keyRankingBarAnimated}`}
+                      style={{ width: `${width}%` }}
+                    />
                   </div>
                   <span className={styles.keyRankingValue}>
                     {formatCompactTokenNumber(item.total_tokens)}

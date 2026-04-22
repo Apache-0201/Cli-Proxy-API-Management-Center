@@ -1144,6 +1144,61 @@
   height: 100%;
   border-radius: inherit;
   background: var(--primary-color);
+  transform-origin: left center;
+}
+
+.keyRankingBarAnimated {
+  position: relative;
+  animation: rankingBarFill 1.02s cubic-bezier(0.16, 1, 0.3, 1) both;
+  overflow: hidden;
+}
+
+.keyRankingBarAnimated::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.12) 38%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.1) 64%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-140%);
+  animation: rankingBarSweep 1.08s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+}
+
+@keyframes rankingBarFill {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.72;
+  }
+
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rankingBarSweep {
+  0% {
+    transform: translateX(-140%);
+    opacity: 0;
+  }
+
+  22% {
+    opacity: 0.68;
+  }
+
+  70% {
+    opacity: 0.44;
+  }
+
+  100% {
+    transform: translateX(135%);
+    opacity: 0;
+  }
 }
 
 .keyRankingValue {

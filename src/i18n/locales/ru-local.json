@@ -27,6 +27,7 @@
       "quota_per_account": "По аккаунтам",
       "quota_unavailable": "Недоступно",
       "charts_summary": "{{count}} круговых диаграмм",
+      "refresh_hourly": "Обновление каждый час",
       "binding_unset": "Привязка по умолчанию",
       "binding_unknown": "Не привязан",
       "binding_missing": "Привязанный аккаунт не найден",
