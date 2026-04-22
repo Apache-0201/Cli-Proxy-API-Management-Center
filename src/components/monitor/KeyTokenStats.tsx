@@ -70,7 +70,6 @@ type KeyTokenDonutSection = {
   title: string;
   subtitle: string;
   totalTokens: number;
-  totalLabel: string;
   shareLabel: string;
   slices: KeyTokenDonutSlice[];
 };
@@ -409,7 +408,6 @@ export function KeyTokenStats({
       title: t('monitor.key_stats.donut_scope_all'),
       subtitle: t('monitor.key_stats.donut_scope_all_hint'),
       totalTokens,
-      totalLabel: t('monitor.key_stats.donut_total_tokens'),
       shareLabel: t('monitor.key_stats.donut_total_share'),
       slices: buildDonutSlices(rows, totalTokens, (row) => row.total_tokens, t),
     });
@@ -423,7 +421,6 @@ export function KeyTokenStats({
         title: scope.label,
         subtitle: t('monitor.key_stats.donut_scope_account_hint'),
         totalTokens: scopeTotal,
-        totalLabel: t('monitor.key_stats.donut_total_tokens'),
         shareLabel: t('monitor.key_stats.donut_account_share'),
         slices: buildDonutSlices(scopeRows, scopeTotal, (row) => row.boundKeyTokens, t),
       });
@@ -531,7 +528,7 @@ export function KeyTokenStats({
   const buildChartOptions = (section: KeyTokenDonutSection) => ({
     responsive: true,
     maintainAspectRatio: false,
-    cutout: '65%',
+    cutout: 0,
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -633,18 +630,20 @@ export function KeyTokenStats({
         <div className={styles.emptyState}>{t('common.loading')}</div>
       ) : viewMode === 'donut' ? (
         <div className={styles.keyStatsDonutGrid}>
-          {donutSections.map((section, sectionIndex) => (
-            <section
-              key={section.id}
-              className={`${styles.keyStatsDonutSection} ${sectionIndex === 0 ? styles.keyStatsDonutSectionWide : ''}`}
-            >
+          {donutSections.map((section) => (
+            <section key={section.id} className={styles.keyStatsDonutSection}>
               <div className={styles.keyStatsDonutHeader}>
                 <div className={styles.keyStatsDonutHeaderText}>
                   <h3 className={styles.keyStatsDonutTitle}>{section.title}</h3>
                   <p className={styles.keyStatsDonutSubtitle}>{section.subtitle}</p>
                 </div>
                 <div className={styles.keyStatsDonutTotal}>
-                  {formatCompactTokenNumber(section.totalTokens)}
+                  <span className={styles.keyStatsDonutTotalLabel}>
+                    {t('monitor.key_stats.donut_total_tokens_heading')}
+                  </span>
+                  <span className={styles.keyStatsDonutTotalValue}>
+                    {formatCompactTokenNumber(section.totalTokens)}
+                  </span>
                 </div>
               </div>
 
@@ -664,12 +663,6 @@ export function KeyTokenStats({
                     }}
                     options={buildChartOptions(section)}
                   />
-                  <div className={styles.donutCenter}>
-                    <div className={styles.donutLabel}>{section.totalLabel}</div>
-                    <div className={styles.donutCenterValue}>
-                      {formatCompactTokenNumber(section.totalTokens)}
-                    </div>
-                  </div>
                 </div>
 
                 <div className={styles.legendList}>
