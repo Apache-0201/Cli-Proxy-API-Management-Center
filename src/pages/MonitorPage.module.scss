@@ -484,14 +484,14 @@
 }
 
 .donutWrapper {
-  width: 160px;
-  height: 160px;
+  width: 148px;
+  height: 148px;
   flex-shrink: 0;
   position: relative;
 
   @include mobile {
-    width: 140px;
-    height: 140px;
+    width: 132px;
+    height: 132px;
   }
 }
 
@@ -504,14 +504,14 @@
 }
 
 .donutCenterValue {
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.1;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 
   @include mobile {
-    font-size: 16px;
+    font-size: 15px;
   }
 }
 
@@ -522,7 +522,7 @@
 }
 
 .donutLabel {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -531,15 +531,15 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .legendItem {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 4px 8px;
-  font-size: 12px;
+  gap: 6px;
+  padding: 2px 4px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 
@@ -560,10 +560,10 @@
 
 .legendValueGroup {
   display: flex;
-  min-width: 132px;
+  min-width: 118px;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: 1px;
 }
 
 .legendValue {
@@ -581,7 +581,7 @@
 
 .legendPercentItem {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.25;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -989,10 +989,10 @@
 
 .keyStatsVisual {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: 10px;
   align-items: center;
-  min-height: 220px;
+  min-height: 180px;
 
   @include mobile {
     grid-template-columns: 1fr;
@@ -1003,7 +1003,7 @@
 .keyStatsDonutGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 8px;
 
   @include mobile {
     grid-template-columns: 1fr;
@@ -1013,11 +1013,11 @@
 .keyStatsDonutSection {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 8px 10px;
   border: 1px solid var(--border-color);
   border-radius: $radius-lg;
-  background: var(--bg-secondary);
+  background: var(--bg-primary);
 }
 
 .keyStatsDonutSectionWide {
@@ -1027,8 +1027,8 @@
 .keyStatsDonutHeader {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
+  gap: 6px;
+  align-items: baseline;
 
   @include mobile {
     flex-direction: column;
@@ -1038,13 +1038,13 @@
 .keyStatsDonutHeaderText {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
   min-width: 0;
 }
 
 .keyStatsDonutTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.3;
   font-weight: 700;
   color: var(--text-primary);
@@ -1052,40 +1052,14 @@
 
 .keyStatsDonutSubtitle {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: 10px;
+  line-height: 1.3;
   color: var(--text-tertiary);
 }
 
-.keyStatsQuotaMeta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  min-width: 0;
-
-  @include mobile {
-    width: 100%;
-    justify-content: flex-start;
-  }
-}
-
-.keyStatsQuotaItem {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 112px;
-}
-
-.keyStatsQuotaLabel {
-  font-size: 11px;
-  line-height: 1.25;
-  color: var(--text-tertiary);
-}
-
-.keyStatsQuotaValue {
+.keyStatsDonutTotal {
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.2;
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -1103,7 +1077,7 @@
   grid-template-columns: 48px minmax(120px, 220px) minmax(120px, 1fr) 84px;
   gap: 10px;
   align-items: center;
-  min-height: 34px;
+  min-height: 40px;
   color: var(--text-secondary);
   font-size: 12px;
 
@@ -1126,7 +1100,7 @@
 }
 
 .keyRankingTrack {
-  height: 8px;
+  height: 14px;
   border-radius: $radius-full;
   background: var(--bg-tertiary);
   overflow: hidden;

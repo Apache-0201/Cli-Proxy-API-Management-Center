@@ -4,7 +4,6 @@ export type AuthFilesSortMode = (typeof AUTH_FILES_SORT_MODES)[number];
 
 export type AuthFilesUiState = {
   filter?: string;
-  problemOnly?: boolean;
   search?: string;
   page?: number;
   pageSize?: number;

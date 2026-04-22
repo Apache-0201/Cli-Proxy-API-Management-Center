@@ -44,7 +44,7 @@ export type PrefixProxyEditorState = {
 
 export type UseAuthFilesPrefixProxyEditorOptions = {
   disableControls: boolean;
-  loadFiles: () => Promise<void>;
+  loadFiles: () => Promise<AuthFileItem[]>;
   loadKeyStats: () => Promise<void>;
 };
 

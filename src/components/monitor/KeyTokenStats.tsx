@@ -5,10 +5,7 @@ import type { TooltipItem } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
-import { CODEX_CONFIG } from '@/components/quota';
 import { monitorApi, configFileApi, type MonitorKeyTokenStatsItem } from '@/services/api';
-import type { AuthFileItem } from '@/types/authFile';
-import type { CodexQuotaState, CodexQuotaWindow } from '@/types/quota';
 import {
   buildMonitorTimeRangeParams,
   formatCompactTokenNumber,
@@ -18,8 +15,6 @@ import {
 import { updateApiKeyAuthBindingInYaml, type ApiKeyConfigInfo } from '@/hooks/useVisualConfig';
 import type { AuthBindingOption } from '@/types/visualConfig';
 import { useNotificationStore } from '@/stores';
-import { getStatusFromError } from '@/utils/quota';
-import { normalizeAuthIndex } from '@/utils/usage';
 import { TimeRangeSelector, formatTimeRangeCaption, type TimeRange } from './TimeRangeSelector';
 import styles from '@/pages/MonitorPage.module.scss';
 
@@ -38,7 +33,6 @@ interface KeyTokenStatsProps {
   apiFilter: string;
   isDark: boolean;
   apiKeyConfigMap: Record<string, ApiKeyConfigInfo>;
-  authFiles: AuthFileItem[];
   authBindingOptions: AuthBindingOption[];
   isAccountBind: boolean;
   defaultModelAccount: string;
@@ -78,8 +72,6 @@ type KeyTokenDonutSection = {
   totalTokens: number;
   totalLabel: string;
   shareLabel: string;
-  quotaRemainingLabel: string;
-  quotaResetLabel: string;
   slices: KeyTokenDonutSlice[];
 };
 
@@ -166,33 +158,6 @@ function compareRows(
   }
 }
 
-function resolveFiveHourWindow(quota?: CodexQuotaState): CodexQuotaWindow | null {
-  if (!quota || quota.status !== 'success') return null;
-  return quota.windows.find((window) => window.id === 'five-hour') ?? null;
-}
-
-function resolveQuotaRemainingLabel(window: CodexQuotaWindow | null): string {
-  if (!window) return '--';
-  if (window.remainingAmount !== null && window.remainingAmount !== undefined) {
-    return formatCompactTokenNumber(Math.max(0, window.remainingAmount));
-  }
-  if (window.usedPercent === null || window.usedPercent === undefined) {
-    return '--';
-  }
-  return formatPercent(Math.max(0, Math.min(100, 100 - window.usedPercent)));
-}
-
-function resolveEarliestResetLabel(windows: CodexQuotaWindow[]): string {
-  if (windows.length === 0) return '-';
-  const timed = windows
-    .filter((window) => window.resetAtMs !== null && window.resetAtMs !== undefined)
-    .sort((left, right) => (left.resetAtMs ?? 0) - (right.resetAtMs ?? 0));
-  if (timed.length > 0) {
-    return timed[0].resetLabel;
-  }
-  return windows.map((window) => window.resetLabel).find((label) => label && label !== '-') || '-';
-}
-
 function buildDonutSlices(
   rows: KeyTokenRow[],
   totalValue: number,
@@ -255,7 +220,6 @@ export function KeyTokenStats({
   apiFilter,
   isDark,
   apiKeyConfigMap,
-  authFiles,
   authBindingOptions,
   isAccountBind,
   defaultModelAccount,
@@ -275,7 +239,6 @@ export function KeyTokenStats({
   const [totalTokens, setTotalTokens] = useState(0);
   const [accountTotals, setAccountTotals] = useState<Record<string, number>>({});
   const [statsLoading, setStatsLoading] = useState(false);
-  const [quotaStates, setQuotaStates] = useState<Record<string, CodexQuotaState>>({});
   const [savingKey, setSavingKey] = useState('');
   const [sortBy, setSortBy] = useState<KeyStatsSortField>('total_tokens');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -399,17 +362,6 @@ export function KeyTokenStats({
     totalTokens,
   ]);
 
-  const authFilesByIndex = useMemo(() => {
-    const mapping = new Map<string, AuthFileItem>();
-    authFiles.forEach((file) => {
-      const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
-      if (authIndex && !mapping.has(authIndex)) {
-        mapping.set(authIndex, file);
-      }
-    });
-    return mapping;
-  }, [authFiles]);
-
   const accountScopes = useMemo<AccountScope[]>(() => {
     const scopes: AccountScope[] = [];
     const seen = new Set<string>();
@@ -431,76 +383,6 @@ export function KeyTokenStats({
     return scopes;
   }, [authBindingOptions, rows]);
 
-  const fetchQuotaStates = useCallback(async () => {
-    if (accountScopes.length === 0) {
-      setQuotaStates({});
-      return;
-    }
-
-    const targetFiles = accountScopes
-      .map((scope) => authFilesByIndex.get(scope.authIndex))
-      .filter((file): file is AuthFileItem => Boolean(file));
-
-    if (targetFiles.length === 0) {
-      setQuotaStates({});
-      return;
-    }
-
-    const uniqueFiles = Array.from(
-      new Map(
-        targetFiles
-          .map((file) => [normalizeAuthIndex(file['auth_index'] ?? file.authIndex), file] as const)
-          .filter(([authIndex]) => Boolean(authIndex))
-      ).values()
-    );
-
-    setQuotaStates((prev) => {
-      const next = { ...prev };
-      uniqueFiles.forEach((file) => {
-        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
-        if (!authIndex || !CODEX_CONFIG.filterFn(file)) return;
-        next[authIndex] = { status: 'loading', windows: prev[authIndex]?.windows ?? [] };
-      });
-      return next;
-    });
-
-    const results = await Promise.allSettled(
-      uniqueFiles.map(async (file) => {
-        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
-        if (!authIndex) return null;
-        if (!CODEX_CONFIG.filterFn(file)) {
-          return [authIndex, { status: 'idle', windows: [] } satisfies CodexQuotaState] as const;
-        }
-        const data = await CODEX_CONFIG.fetchQuota(file, t);
-        return [authIndex, CODEX_CONFIG.buildSuccessState(data)] as const;
-      })
-    );
-
-    setQuotaStates((prev) => {
-      const next = { ...prev };
-      results.forEach((result, index) => {
-        const file = uniqueFiles[index];
-        const authIndex = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
-        if (!authIndex) return;
-        if (result.status === 'fulfilled') {
-          const entry = result.value;
-          if (!entry) return;
-          next[entry[0]] = entry[1];
-          return;
-        }
-        const error = result.reason;
-        const message = error instanceof Error ? error.message : t('common.unknown_error');
-        next[authIndex] = CODEX_CONFIG.buildErrorState(message, getStatusFromError(error));
-      });
-      return next;
-    });
-  }, [accountScopes, authFilesByIndex, t]);
-
-  useEffect(() => {
-    if (viewMode !== 'donut') return;
-    void fetchQuotaStates();
-  }, [fetchQuotaStates, refreshKey, viewMode]);
-
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => compareRows(a, b, sortBy, sortDirection));
   }, [rows, sortBy, sortDirection]);
@@ -521,23 +403,6 @@ export function KeyTokenStats({
 
   const donutSections = useMemo<KeyTokenDonutSection[]>(() => {
     const sections: KeyTokenDonutSection[] = [];
-    const quotaWindows = accountScopes
-      .map((scope) => resolveFiveHourWindow(quotaStates[scope.authIndex]))
-      .filter((window): window is CodexQuotaWindow => Boolean(window));
-    const overallRemainingLabel =
-      quotaWindows.length === 0
-        ? accountScopes.some((scope) => quotaStates[scope.authIndex]?.status === 'loading')
-          ? t('common.loading')
-          : t('monitor.key_stats.quota_unavailable')
-        : quotaWindows.every(
-              (window) => window.remainingAmount !== null && window.remainingAmount !== undefined
-            )
-          ? formatCompactTokenNumber(
-              quotaWindows.reduce((sum, window) => sum + Math.max(0, window.remainingAmount ?? 0), 0)
-            )
-          : quotaWindows.length === 1
-            ? resolveQuotaRemainingLabel(quotaWindows[0])
-            : t('monitor.key_stats.quota_per_account');
 
     sections.push({
       id: 'all',
@@ -546,26 +411,12 @@ export function KeyTokenStats({
       totalTokens,
       totalLabel: t('monitor.key_stats.donut_total_tokens'),
       shareLabel: t('monitor.key_stats.donut_total_share'),
-      quotaRemainingLabel: overallRemainingLabel,
-      quotaResetLabel: resolveEarliestResetLabel(quotaWindows),
       slices: buildDonutSlices(rows, totalTokens, (row) => row.total_tokens, t),
     });
 
     accountScopes.forEach((scope) => {
       const scopeRows = rows.filter((row) => row.bindingAuthIndex === scope.authIndex);
       const scopeTotal = Math.max(0, accountTotals[scope.authIndex] ?? 0);
-      const quotaState = quotaStates[scope.authIndex];
-      const quotaWindow = resolveFiveHourWindow(quotaState);
-      const quotaRemainingLabel =
-        quotaState?.status === 'loading'
-          ? t('common.loading')
-          : quotaWindow
-            ? resolveQuotaRemainingLabel(quotaWindow)
-            : t('monitor.key_stats.quota_unavailable');
-      const quotaResetLabel =
-        quotaState?.status === 'loading'
-          ? t('common.loading')
-          : quotaWindow?.resetLabel || '-';
 
       sections.push({
         id: scope.authIndex,
@@ -574,14 +425,12 @@ export function KeyTokenStats({
         totalTokens: scopeTotal,
         totalLabel: t('monitor.key_stats.donut_total_tokens'),
         shareLabel: t('monitor.key_stats.donut_account_share'),
-        quotaRemainingLabel,
-        quotaResetLabel,
         slices: buildDonutSlices(scopeRows, scopeTotal, (row) => row.boundKeyTokens, t),
       });
     });
 
     return sections;
-  }, [accountScopes, accountTotals, quotaStates, rows, t, totalTokens]);
+  }, [accountScopes, accountTotals, rows, t, totalTokens]);
 
   useEffect(() => {
     setPage(1);
@@ -794,19 +643,8 @@ export function KeyTokenStats({
                   <h3 className={styles.keyStatsDonutTitle}>{section.title}</h3>
                   <p className={styles.keyStatsDonutSubtitle}>{section.subtitle}</p>
                 </div>
-                <div className={styles.keyStatsQuotaMeta}>
-                  <div className={styles.keyStatsQuotaItem}>
-                    <span className={styles.keyStatsQuotaLabel}>
-                      {t('monitor.key_stats.quota_remaining')}
-                    </span>
-                    <span className={styles.keyStatsQuotaValue}>{section.quotaRemainingLabel}</span>
-                  </div>
-                  <div className={styles.keyStatsQuotaItem}>
-                    <span className={styles.keyStatsQuotaLabel}>
-                      {t('monitor.key_stats.quota_reset')}
-                    </span>
-                    <span className={styles.keyStatsQuotaValue}>{section.quotaResetLabel}</span>
-                  </div>
+                <div className={styles.keyStatsDonutTotal}>
+                  {formatCompactTokenNumber(section.totalTokens)}
                 </div>
               </div>
 
@@ -827,10 +665,10 @@ export function KeyTokenStats({
                     options={buildChartOptions(section)}
                   />
                   <div className={styles.donutCenter}>
+                    <div className={styles.donutLabel}>{section.totalLabel}</div>
                     <div className={styles.donutCenterValue}>
                       {formatCompactTokenNumber(section.totalTokens)}
                     </div>
-                    <div className={styles.donutLabel}>{section.totalLabel}</div>
                   </div>
                 </div>
 

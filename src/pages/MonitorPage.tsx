@@ -103,7 +103,6 @@ export function MonitorPage() {
   const [providerTypeMap, setProviderTypeMap] = useState<Record<string, string>>({});
   const [apiKeyNameMap, setApiKeyNameMap] = useState<Record<string, string>>({});
   const [apiKeyConfigMap, setApiKeyConfigMap] = useState<Record<string, ApiKeyConfigInfo>>({});
-  const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
   const [authBindingOptions, setAuthBindingOptions] = useState<AuthBindingOption[]>([]);
   const [routingStrategy, setRoutingStrategy] =
     useState<VisualConfigValues['routingStrategy']>('round-robin');
@@ -237,7 +236,6 @@ export function MonitorPage() {
         iflow: 'iFlow',
       };
       const authFiles = authFilesRes?.files || [];
-      setAuthFiles(authFiles);
       authFiles.forEach((file) => {
         const name = file.name;
         if (!name) return;
@@ -371,7 +369,6 @@ export function MonitorPage() {
         apiFilter={apiFilter}
         isDark={isDark}
         apiKeyConfigMap={apiKeyConfigMap}
-        authFiles={authFiles}
         authBindingOptions={authBindingOptions}
         isAccountBind={routingStrategy === 'account-bind'}
         defaultModelAccount={defaultModelAccount}
