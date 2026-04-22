@@ -218,6 +218,7 @@ export interface MonitorKeyTokenStatsItem {
   account_tokens: number;
   account_token_share: number;
   total_token_share: number;
+  auth_tokens?: Record<string, number>;
 }
 
 export interface MonitorKeyTokenStatsResponse {

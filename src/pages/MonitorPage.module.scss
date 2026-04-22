@@ -503,9 +503,16 @@
   text-align: center;
 }
 
+.donutLabelStack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
 .donutLabel {
   font-size: 11px;
   color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 .legendList {

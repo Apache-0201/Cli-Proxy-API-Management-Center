@@ -43,6 +43,7 @@ type KeyTokenRow = MonitorKeyTokenStatsItem & {
   bindingValue: string;
   bindingLabel: string;
   bindingAuthIndex: string;
+  boundKeyTokens: number;
   effectiveAccountTokens: number;
   effectiveAccountShare: number;
   effectiveTotalShare: number;
@@ -250,6 +251,9 @@ export function KeyTokenStats({
         item.auth_index ||
         t('monitor.key_stats.binding_unknown');
       const effectiveAccountTokens = accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0;
+      const boundKeyTokens =
+        item.auth_tokens?.[bindingAuthIndex] ??
+        (bindingAuthIndex === item.auth_index ? item.total_tokens : 0);
 
       return {
         ...item,
@@ -257,8 +261,9 @@ export function KeyTokenStats({
         bindingValue,
         bindingLabel,
         bindingAuthIndex,
+        boundKeyTokens,
         effectiveAccountTokens,
-        effectiveAccountShare: calcShare(item.total_tokens, effectiveAccountTokens),
+        effectiveAccountShare: calcShare(boundKeyTokens, effectiveAccountTokens),
         effectiveTotalShare: calcShare(item.total_tokens, totalTokens),
       };
     });
@@ -330,8 +335,8 @@ export function KeyTokenStats({
               const row = donutRows[context.dataIndex];
               if (!row) return [];
               return [
-                `${t('monitor.key_stats.header_total_share')}: ${formatPercent(row.effectiveTotalShare)}`,
-                `${t('monitor.key_stats.header_account_share')}: ${formatPercent(row.effectiveAccountShare)}`,
+                `${t('monitor.key_stats.donut_total_share')}: ${formatPercent(row.effectiveTotalShare)}`,
+                `${t('monitor.key_stats.donut_account_share')}: ${formatPercent(row.effectiveAccountShare)}`,
               ];
             },
           },
@@ -494,7 +499,10 @@ export function KeyTokenStats({
           <div className={styles.donutWrapper}>
             <Doughnut data={chartData} options={chartOptions} />
             <div className={styles.donutCenter}>
-              <div className={styles.donutLabel}>{t('monitor.key_stats.total_share')}</div>
+              <div className={styles.donutLabelStack}>
+                <div className={styles.donutLabel}>{t('monitor.key_stats.donut_total_share')}</div>
+                <div className={styles.donutLabel}>{t('monitor.key_stats.donut_account_share')}</div>
+              </div>
             </div>
           </div>
           <div className={styles.legendList}>
@@ -510,10 +518,10 @@ export function KeyTokenStats({
                   </span>
                   <div className={styles.legendPercentList}>
                     <span className={styles.legendPercentItem}>
-                      {t('monitor.key_stats.header_total_share')}: {formatPercent(item.effectiveTotalShare)}
+                      {t('monitor.key_stats.donut_total_share')}: {formatPercent(item.effectiveTotalShare)}
                     </span>
                     <span className={styles.legendPercentItem}>
-                      {t('monitor.key_stats.header_account_share')}:{' '}
+                      {t('monitor.key_stats.donut_account_share')}:{' '}
                       {formatPercent(item.effectiveAccountShare)}
                     </span>
                   </div>
@@ -594,7 +602,10 @@ export function KeyTokenStats({
                     >
                       {formatCompactTokenNumber(item.total_tokens)}
                     </td>
-                    <td className={styles.tokenCell}>
+                    <td
+                      className={styles.tokenCell}
+                      title={`${formatCompactTokenNumber(item.boundKeyTokens)} / ${formatCompactTokenNumber(item.effectiveAccountTokens)}`}
+                    >
                       {formatPercent(item.effectiveAccountShare)}
                     </td>
                     <td className={styles.tokenCell}>{formatPercent(item.effectiveTotalShare)}</td>
