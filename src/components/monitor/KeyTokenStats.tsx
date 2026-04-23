@@ -119,6 +119,25 @@ function selectedBindingPayload(value: string, options: AuthBindingOption[]): Pi
   return { authIdentity: trimmed };
 }
 
+function getActualAuthScopeTokens(
+  item: Pick<MonitorKeyTokenStatsItem, 'auth_tokens' | 'auth_index' | 'total_tokens'>,
+  authIndex: string
+): number {
+  const trimmed = authIndex.trim();
+  if (!trimmed) return 0;
+
+  const authTokens = item.auth_tokens?.[trimmed];
+  if (typeof authTokens === 'number' && Number.isFinite(authTokens) && authTokens > 0) {
+    return authTokens;
+  }
+
+  if (item.auth_index === trimmed) {
+    return Math.max(0, item.total_tokens);
+  }
+
+  return 0;
+}
+
 function compareRows(
   a: KeyTokenRow,
   b: KeyTokenRow,
@@ -350,16 +369,35 @@ export function KeyTokenStats({
   const accountScopes = useMemo<AccountScope[]>(() => {
     const scopes: AccountScope[] = [];
     const seen = new Set<string>();
+    const labels = new Map<string, string>();
 
     authBindingOptions.forEach((option) => {
       const authIndex = option.authIndex?.trim();
       if (!authIndex || seen.has(authIndex)) return;
-      scopes.push({ authIndex, label: option.label || authIndex });
+      const label = option.label || authIndex;
+      labels.set(authIndex, label);
+      scopes.push({ authIndex, label });
       seen.add(authIndex);
     });
 
+    Object.keys(accountTotals).forEach((authIndex) => {
+      const trimmed = authIndex.trim();
+      if (!trimmed || seen.has(trimmed)) return;
+      scopes.push({ authIndex: trimmed, label: labels.get(trimmed) || trimmed });
+      seen.add(trimmed);
+    });
+
+    rows.forEach((row) => {
+      Object.keys(row.auth_tokens || {}).forEach((authIndex) => {
+        const trimmed = authIndex.trim();
+        if (!trimmed || seen.has(trimmed)) return;
+        scopes.push({ authIndex: trimmed, label: labels.get(trimmed) || trimmed });
+        seen.add(trimmed);
+      });
+    });
+
     return scopes;
-  }, [authBindingOptions]);
+  }, [accountTotals, authBindingOptions, rows]);
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => compareRows(a, b, sortBy, sortDirection));
@@ -394,8 +432,12 @@ export function KeyTokenStats({
     });
 
     accountScopes.forEach((scope) => {
-      const scopeRows = rows.filter((row) => row.bindingAuthIndex === scope.authIndex);
-      const scopeTotal = Math.max(0, accountTotals[scope.authIndex] ?? 0);
+      const scopeRows = rows.filter((row) => getActualAuthScopeTokens(row, scope.authIndex) > 0);
+      const fallbackTotal = scopeRows.reduce(
+        (sum, row) => sum + getActualAuthScopeTokens(row, scope.authIndex),
+        0
+      );
+      const scopeTotal = Math.max(0, accountTotals[scope.authIndex] ?? fallbackTotal);
 
       sections.push({
         id: scope.authIndex,
@@ -403,7 +445,12 @@ export function KeyTokenStats({
         subtitle: t('monitor.key_stats.donut_scope_account_hint'),
         totalTokens: scopeTotal,
         shareLabel: t('monitor.key_stats.donut_account_share'),
-        slices: buildDonutSlices(scopeRows, scopeTotal, (row) => row.boundKeyTokens, t),
+        slices: buildDonutSlices(
+          scopeRows,
+          scopeTotal,
+          (row) => getActualAuthScopeTokens(row, scope.authIndex),
+          t
+        ),
       });
     });
 
