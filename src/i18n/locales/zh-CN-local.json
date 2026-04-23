@@ -84,6 +84,8 @@
       "last_6h": "最近 6 小时",
       "last_12h": "最近 12 小时",
       "last_24h": "最近 24 小时",
+      "granularity_hour": "按小时",
+      "granularity_minute": "按分钟",
       "all": "全部",
       "requests": "请求数",
       "success_rate": "成功率"
@@ -100,6 +102,13 @@
       "output": "输出",
       "reasoning": "思考",
       "cached": "缓存"
+    },
+    "hourly_performance": {
+      "title": "平均 RPM - 首字平均耗时",
+      "avg_rpm": "平均 RPM",
+      "avg_first_token_latency": "首字平均耗时",
+      "rpm_axis": "平均 RPM",
+      "latency_axis": "首字平均耗时 (ms)"
     },
     "channel": {
       "title": "渠道统计",
@@ -203,6 +212,21 @@
       "disable_unsupported_guide_step3": "3. 编辑配置，移除模型「{{model}}」",
       "disable_unsupported_guide_step4": "4. 保存配置即可生效",
       "disable_unsupported_close": "我知道了"
+    }
+  },
+  "config_management": {
+    "visual": {
+      "sections": {
+        "network": {
+          "default_model_account": "默认绑定账号",
+          "default_model_account_placeholder": "请选择默认绑定账号"
+        }
+      },
+      "api_keys": {
+        "error_auth_index_required": "账号绑定策略下必须选择绑定账号",
+        "auth_index_label": "绑定账号",
+        "auth_index_placeholder": "请选择绑定账号"
+      }
     }
   }
 }

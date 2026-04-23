@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import {
+  buildAuthBindingOptions,
   buildApiKeyConfigMap,
   buildApiKeyNameMap,
   getRoutingBindingConfig,
@@ -27,12 +28,12 @@ import {
 import { useThemeStore } from '@/stores';
 import { providersApi, authFilesApi, configFileApi } from '@/services/api';
 import { KpiCards } from '@/components/monitor/KpiCards';
+import { HourlyPerformanceChart } from '@/components/monitor/HourlyPerformanceChart';
 import { HourlyTokenChart } from '@/components/monitor/HourlyTokenChart';
 import { RequestLogs } from '@/components/monitor/RequestLogs';
 import { ServiceHealthCard } from '@/components/monitor/ServiceHealthCard';
 import { KeyTokenStats } from '@/components/monitor/KeyTokenStats';
 import type { AuthBindingOption, VisualConfigValues } from '@/types/visualConfig';
-import type { AuthFileItem } from '@/types/authFile';
 import styles from './MonitorPage.module.scss';
 
 // 注册 Chart.js 组件
@@ -53,34 +54,6 @@ ChartJS.register(
 
 // 时间范围选项
 export type TimeRange = 'yesterday' | 'dayBeforeYesterday' | 1 | 7 | 14 | 30;
-
-function shortenAuthFileName(name: string): string {
-  let s = name.endsWith('.json') ? name.slice(0, -5) : name;
-  if (s.endsWith('-team')) s = s.slice(0, -5);
-  const atIdx = s.indexOf('@');
-  if (atIdx !== -1) s = s.slice(0, atIdx);
-  const parts = s.split('-').filter(Boolean);
-  if (parts.length <= 2) return s;
-  return `${parts[0]}-${parts[parts.length - 1]}`;
-}
-
-function buildAuthBindingOptions(authFiles: AuthFileItem[]): AuthBindingOption[] {
-  return authFiles.flatMap((file) => {
-    const idx = file['auth_index'] ?? file.authIndex;
-    const identity = file['auth_identity'] ?? file.authIdentity;
-    if (idx == null || String(idx).trim() === '') return [];
-    const authIndex = String(idx).trim();
-    const authIdentity = typeof identity === 'string' ? identity.trim() : '';
-    return [
-      {
-        value: authIdentity || authIndex,
-        label: `${shortenAuthFileName(file.name)} (${authIndex})`,
-        authIndex,
-        ...(authIdentity ? { authIdentity } : {}),
-      },
-    ];
-  });
-}
 
 export function MonitorPage() {
   const { t } = useTranslation();
@@ -210,7 +183,7 @@ export function MonitorPage() {
       setProviderTypeMap(typeMap);
       setApiKeyNameMap(configYaml ? buildApiKeyNameMap(configYaml) : {});
       setApiKeyConfigMap(configYaml ? buildApiKeyConfigMap(configYaml) : {});
-      setAuthBindingOptions(buildAuthBindingOptions(authFiles));
+      setAuthBindingOptions(buildAuthBindingOptions(authFiles as Record<string, unknown>[]));
       const bindingConfig = getRoutingBindingConfig(configYaml);
       setRoutingStrategy(bindingConfig.routingStrategy);
       setDefaultModelAccount(bindingConfig.defaultModelAccount);
@@ -336,6 +309,8 @@ export function MonitorPage() {
       />
 
       {/* 小时级图表 */}
+      <HourlyPerformanceChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
+
       <HourlyTokenChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
 
       {/* 服务健康热力图 */}

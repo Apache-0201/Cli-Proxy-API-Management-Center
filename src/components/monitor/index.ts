@@ -2,6 +2,7 @@ export { KpiCards } from './KpiCards';
 export { ModelDistributionChart } from './ModelDistributionChart';
 export { DailyTrendChart } from './DailyTrendChart';
 export { HourlyModelChart } from './HourlyModelChart';
+export { HourlyPerformanceChart } from './HourlyPerformanceChart';
 export { HourlyTokenChart } from './HourlyTokenChart';
 export { KeyTokenStats } from './KeyTokenStats';
 export { ChannelStats } from './ChannelStats';

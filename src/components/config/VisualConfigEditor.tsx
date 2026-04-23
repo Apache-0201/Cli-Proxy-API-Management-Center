@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { ConfigSection } from '@/components/config/ConfigSection';
+import { buildAuthBindingOptions } from '@/hooks/useVisualConfig';
 import type {
   AuthBindingOption,
   ProxyApiKeyEntry,
@@ -87,26 +88,10 @@ function Divider() {
   return <div style={{ height: 1, background: 'var(--border-color)', margin: '16px 0' }} />;
 }
 
-/**
- * 缩短认证文件名用于下拉显示。
- * 例：codex-cc4b9895-lvcq@ipssi-lyon.com-team.json → codex-lvcq
- */
-function shortenAuthFileName(name: string): string {
-  let s = name.endsWith('.json') ? name.slice(0, -5) : name;
-  if (s.endsWith('-team')) s = s.slice(0, -5);
-  const atIdx = s.indexOf('@');
-  if (atIdx !== -1) s = s.slice(0, atIdx);
-  const parts = s.split('-').filter(Boolean);
-  if (parts.length <= 2) return s;
-  return `${parts[0]}-${parts[parts.length - 1]}`;
-}
-
 function resolveAuthBindingOptionValue(configured: string, options: AuthBindingOption[]): string {
   const trimmed = configured.trim();
   if (!trimmed) return '';
-  const option = options.find(
-    (item) => item.value === trimmed || item.authIndex === trimmed || item.authIdentity === trimmed
-  );
+  const option = options.find((item) => item.value === trimmed || item.authIdentity === trimmed);
   return option?.value ?? trimmed;
 }
 
@@ -133,29 +118,25 @@ export function VisualConfigEditor({
       });
   }, []);
 
-  const authIndexOptions = useMemo<AuthBindingOption[]>(() => {
-    const options: AuthBindingOption[] = [];
-    for (const f of authFiles) {
-      // API 返回 snake_case，类型定义为 camelCase，兼容两者。
-      const idx = f['auth_index'] ?? f.authIndex;
-      const identity = f['auth_identity'] ?? f.authIdentity;
-      if (idx == null || String(idx).trim() === '') continue;
-      const shortName = shortenAuthFileName(f.name);
-      const authIndex = String(idx).trim();
-      const authIdentity = typeof identity === 'string' ? identity.trim() : '';
-      options.push({
-        value: authIdentity || authIndex,
-        label: `${shortName} (${authIndex})`,
-        authIndex,
-        ...(authIdentity ? { authIdentity } : {}),
-      });
-    }
-    return options;
-  }, [authFiles]);
+  const authBindingOptions = useMemo<AuthBindingOption[]>(
+    () => buildAuthBindingOptions(authFiles as Record<string, unknown>[]),
+    [authFiles]
+  );
   const defaultModelAccountValue = resolveAuthBindingOptionValue(
     values.defaultModelAccount,
-    authIndexOptions
+    authBindingOptions
   );
+  const defaultModelAccountOptions = useMemo<AuthBindingOption[]>(() => {
+    const options = [...authBindingOptions];
+    const trimmed = values.defaultModelAccount.trim();
+    if (
+      trimmed &&
+      !options.some((item) => item.value === trimmed || item.authIdentity === trimmed)
+    ) {
+      options.push({ value: trimmed, label: trimmed, authIdentity: trimmed });
+    }
+    return options;
+  }, [authBindingOptions, values.defaultModelAccount]);
 
   const isAccountBind = values.routingStrategy === 'account-bind';
   const keepaliveInputId = useId();
@@ -319,7 +300,7 @@ export function VisualConfigEditor({
             disabled={disabled}
             onChange={handleApiKeyEntriesChange}
             isAccountBind={isAccountBind}
-            authIndexOptions={authIndexOptions}
+            authBindingOptions={authBindingOptions}
             defaultModelAccount={values.defaultModelAccount}
           />
         </div>
@@ -434,7 +415,7 @@ export function VisualConfigEditor({
                         'config_management.visual.sections.network.default_model_account_placeholder'
                       ),
                     },
-                    ...authIndexOptions,
+                    ...defaultModelAccountOptions,
                   ]}
                   id={`${defaultModelAccountLabelId}-select`}
                   disabled={disabled}

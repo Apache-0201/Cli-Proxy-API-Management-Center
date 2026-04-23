@@ -84,6 +84,8 @@
       "last_6h": "Last 6 Hours",
       "last_12h": "Last 12 Hours",
       "last_24h": "Last 24 Hours",
+      "granularity_hour": "By Hour",
+      "granularity_minute": "By Minute",
       "all": "All",
       "requests": "Requests",
       "success_rate": "Success Rate"
@@ -100,6 +102,13 @@
       "output": "Output",
       "reasoning": "Reasoning",
       "cached": "Cached"
+    },
+    "hourly_performance": {
+      "title": "Avg RPM - First Token Latency",
+      "avg_rpm": "Avg RPM",
+      "avg_first_token_latency": "Avg First Token Latency",
+      "rpm_axis": "Avg RPM",
+      "latency_axis": "First Token Latency (ms)"
     },
     "channel": {
       "title": "Channel Statistics",
@@ -203,6 +212,21 @@
       "disable_unsupported_guide_step3": "3. Edit the config and remove model \"{{model}}\"",
       "disable_unsupported_guide_step4": "4. Save the configuration to apply changes",
       "disable_unsupported_close": "Got it"
+    }
+  },
+  "config_management": {
+    "visual": {
+      "sections": {
+        "network": {
+          "default_model_account": "Default Bound Account",
+          "default_model_account_placeholder": "Select default bound account"
+        }
+      },
+      "api_keys": {
+        "error_auth_index_required": "A bound account is required for the account-bind strategy",
+        "auth_index_label": "Bound Account",
+        "auth_index_placeholder": "Select a bound account"
+      }
     }
   }
 }

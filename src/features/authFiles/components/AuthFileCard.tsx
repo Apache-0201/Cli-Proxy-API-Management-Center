@@ -3,13 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import {
-  IconBot,
-  IconCode,
-  IconDownload,
-  IconInfo,
-  IconTrash2,
-} from '@/components/ui/icons';
+import { IconBot, IconCode, IconDownload, IconInfo, IconTrash2 } from '@/components/ui/icons';
 import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { AuthFileItem } from '@/types';
 import { resolveAuthProvider } from '@/utils/quota';
@@ -35,6 +29,7 @@ const HEALTHY_STATUS_MESSAGES = new Set(['ok', 'healthy', 'ready', 'success', 'a
 
 export type AuthFileCardProps = {
   file: AuthFileItem;
+  boundKeyLabels?: string[];
   selected: boolean;
   resolvedTheme: ResolvedTheme;
   disableControls: boolean;
@@ -51,6 +46,8 @@ export type AuthFileCardProps = {
   onToggleSelect: (name: string) => void;
 };
 
+const MAX_BOUND_KEY_TAGS = 4;
+
 const resolveQuotaType = (file: AuthFileItem): QuotaProviderType | null => {
   const provider = resolveAuthProvider(file);
   if (!QUOTA_PROVIDER_TYPES.has(provider as QuotaProviderType)) return null;
@@ -61,6 +58,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
   const { t } = useTranslation();
   const {
     file,
+    boundKeyLabels = [],
     selected,
     resolvedTheme,
     disableControls,
@@ -92,26 +90,30 @@ export function AuthFileCard(props: AuthFileCardProps) {
       ? styles.antigravityCard
       : quotaType === 'claude'
         ? styles.claudeCard
-      : quotaType === 'codex'
-        ? styles.codexCard
-        : quotaType === 'kiro'
-          ? styles.kiroCard
-          : quotaType === 'gemini-cli'
-            ? styles.geminiCliCard
-            : quotaType === 'kimi'
-              ? styles.kimiCard
-            : '';
+        : quotaType === 'codex'
+          ? styles.codexCard
+          : quotaType === 'kiro'
+            ? styles.kiroCard
+            : quotaType === 'gemini-cli'
+              ? styles.geminiCliCard
+              : quotaType === 'kimi'
+                ? styles.kimiCard
+                : '';
 
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndexKey = normalizeAuthIndex(rawAuthIndex);
-  const statusData =
-    (authIndexKey && statusBarCache.get(authIndexKey)) || EMPTY_STATUS_BAR;
+  const statusData = (authIndexKey && statusBarCache.get(authIndexKey)) || EMPTY_STATUS_BAR;
   const rawStatusMessage = getAuthFileStatusMessage(file);
   const hasStatusWarning =
     Boolean(rawStatusMessage) && !HEALTHY_STATUS_MESSAGES.has(rawStatusMessage.toLowerCase());
 
   const priorityValue = parsePriorityValue(file.priority ?? file['priority']);
   const noteValue = typeof file.note === 'string' ? file.note.trim() : '';
+  const visibleBoundKeyLabels = boundKeyLabels.slice(0, MAX_BOUND_KEY_TAGS);
+  const hiddenBoundKeyCount = Math.max(boundKeyLabels.length - visibleBoundKeyLabels.length, 0);
+  const hiddenBoundKeyLabels = hiddenBoundKeyCount
+    ? boundKeyLabels.slice(MAX_BOUND_KEY_TAGS).join(' / ')
+    : '';
 
   return (
     <div
@@ -152,7 +154,8 @@ export function AuthFileCard(props: AuthFileCardProps) {
             </span>
             {priorityValue !== undefined && (
               <span className={styles.priorityBadge}>
-                {t('auth_files.priority_display')}: <span className={styles.priorityValue}>{priorityValue}</span>
+                {t('auth_files.priority_display')}:{' '}
+                <span className={styles.priorityValue}>{priorityValue}</span>
               </span>
             )}
           </div>
@@ -161,6 +164,33 @@ export function AuthFileCard(props: AuthFileCardProps) {
             <div className={styles.noteText} title={noteValue}>
               <span className={styles.noteLabel}>{t('auth_files.note_display')}: </span>
               {noteValue}
+            </div>
+          )}
+
+          {boundKeyLabels.length > 0 && (
+            <div className={styles.boundKeysSection}>
+              <span className={styles.boundKeysLabel}>
+                {t('auth_files.bound_keys_label', { defaultValue: '绑定 Key' })}
+              </span>
+              <div className={styles.boundKeysList} title={boundKeyLabels.join(' / ')}>
+                {visibleBoundKeyLabels.map((label, index) => (
+                  <span
+                    key={`${file.name}-bound-key-${index}`}
+                    className={`${styles.statPill} ${styles.boundKeyPill}`}
+                    title={label}
+                  >
+                    {label}
+                  </span>
+                ))}
+                {hiddenBoundKeyCount > 0 && (
+                  <span
+                    className={`${styles.statPill} ${styles.boundKeyOverflowPill}`}
+                    title={hiddenBoundKeyLabels}
+                  >
+                    +{hiddenBoundKeyCount}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 

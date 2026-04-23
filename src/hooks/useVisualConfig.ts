@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { isMap, parse as parseYaml, parseDocument } from 'yaml';
 import type {
+  AuthBindingOption,
   ProxyApiKeyEntry,
   PayloadFilterRule,
   PayloadParamEntry,
@@ -48,17 +49,6 @@ function extractApiKeyName(raw: unknown): string {
   return typeof name === 'string' ? name.trim() : '';
 }
 
-function extractApiKeyAuthIndex(raw: unknown): string | undefined {
-  const record = asRecord(raw);
-  if (!record) return undefined;
-  const idx = record['auth_index'] ?? record['authIndex'] ?? record['auth-index'];
-  if (typeof idx === 'string') {
-    const trimmed = idx.trim();
-    return trimmed || undefined;
-  }
-  return undefined;
-}
-
 function extractApiKeyAuthIdentity(raw: unknown): string | undefined {
   const record = asRecord(raw);
   if (!record) return undefined;
@@ -70,21 +60,17 @@ function extractApiKeyAuthIdentity(raw: unknown): string | undefined {
   return undefined;
 }
 
-function parseApiKeyEntries(
-  raw: unknown
-): { key: string; name: string; authIndex?: string; authIdentity?: string }[] {
+function parseApiKeyEntries(raw: unknown): { key: string; name: string; authIdentity?: string }[] {
   if (!Array.isArray(raw)) return [];
 
-  const entries: { key: string; name: string; authIndex?: string; authIdentity?: string }[] = [];
+  const entries: { key: string; name: string; authIdentity?: string }[] = [];
   for (const item of raw) {
     const key = extractApiKeyValue(item);
     if (key) {
-      const authIndex = extractApiKeyAuthIndex(item);
       const authIdentity = extractApiKeyAuthIdentity(item);
       entries.push({
         key,
         name: extractApiKeyName(item),
-        ...(authIndex ? { authIndex } : {}),
         ...(authIdentity ? { authIdentity } : {}),
       });
     }
@@ -120,24 +106,20 @@ function buildApiKeyEntries(
   metadata: ApiKeysStorageMetadata,
   includeBindings: boolean
 ): Array<string | Record<string, unknown>> {
-  return entries.map(({ key, name, authIndex, authIdentity }, index) => {
+  return entries.map(({ key, name, authIdentity }, index) => {
     const originalEntry = metadata.originalEntries[index];
     const nameObj = name.trim() ? { name: name.trim() } : {};
-    const authIndexValue = includeBindings ? authIndex?.trim() : '';
     const authIdentityValue = includeBindings ? authIdentity?.trim() : '';
-    const authIndexObj = authIndexValue ? { auth_index: authIndexValue } : {};
     const authIdentityObj = authIdentityValue ? { auth_identity: authIdentityValue } : {};
     const hasName = name.trim().length > 0;
-    const hasAuthIndex = Boolean(authIndexValue);
     const hasAuthIdentity = Boolean(authIdentityValue);
 
-    if (metadata.entryMode === 'object' || hasName || hasAuthIndex || hasAuthIdentity) {
+    if (metadata.entryMode === 'object' || hasName || hasAuthIdentity) {
       const replaced = replaceApiKeyValue(originalEntry, key);
       const base = withoutApiKeyAuthBindingFields(asRecord(replaced) ?? { 'api-key': key });
       return {
         ...base,
         ...nameObj,
-        ...authIndexObj,
         ...authIdentityObj,
       };
     }
@@ -150,7 +132,7 @@ function buildApiKeyEntries(
 }
 
 function resolveApiKeysStorage(parsed: Record<string, unknown>): {
-  entries: { key: string; name: string; authIndex?: string; authIdentity?: string }[];
+  entries: { key: string; name: string; authIdentity?: string }[];
   metadata: ApiKeysStorageMetadata;
 } {
   const legacyEntries = Array.isArray(parsed['api-keys']) ? parsed['api-keys'] : [];
@@ -229,9 +211,54 @@ type ApiKeysStorageMetadata = {
 
 export type ApiKeyConfigInfo = {
   name: string;
-  authIndex?: string;
   authIdentity?: string;
 };
+
+function extractAuthBindingIdentity(raw: Record<string, unknown>): string {
+  const identity = raw['auth_identity'] ?? raw.authIdentity ?? raw['auth-identity'];
+  return typeof identity === 'string' ? identity.trim() : '';
+}
+
+function extractAuthBindingIndex(raw: Record<string, unknown>): string {
+  const index = raw['auth_index'] ?? raw.authIndex ?? raw['auth-index'];
+  return typeof index === 'string' ? index.trim() : '';
+}
+
+function extractAuthBindingNote(raw: Record<string, unknown>): string {
+  const note = raw.note;
+  return typeof note === 'string' ? note.trim() : '';
+}
+
+function extractAuthBindingId(raw: Record<string, unknown>): string {
+  const authId = raw['auth_id'] ?? raw.authId ?? raw.id;
+  return typeof authId === 'string' ? authId.trim() : '';
+}
+
+export function buildAuthBindingOptions(
+  authFiles: ReadonlyArray<Record<string, unknown>>
+): AuthBindingOption[] {
+  const options: AuthBindingOption[] = [];
+  const seen = new Set<string>();
+
+  for (const authFile of authFiles) {
+    const authIdentity = extractAuthBindingIdentity(authFile);
+    if (!authIdentity || seen.has(authIdentity)) continue;
+
+    const authId = extractAuthBindingId(authFile);
+    const label = extractAuthBindingNote(authFile) || authId || authIdentity;
+    const authIndex = extractAuthBindingIndex(authFile);
+    options.push({
+      value: authIdentity,
+      label,
+      ...(authId ? { authId } : {}),
+      ...(authIndex ? { authIndex } : {}),
+      authIdentity,
+    });
+    seen.add(authIdentity);
+  }
+
+  return options;
+}
 
 export type RoutingBindingConfig = {
   routingStrategy: VisualConfigValues['routingStrategy'];
@@ -309,10 +336,9 @@ export function buildApiKeyConfigMap(yamlContent: string): Record<string, ApiKey
     const parsed = asRecord(parsedRaw) ?? {};
     const { entries } = resolveApiKeysStorage(parsed);
     const map: Record<string, ApiKeyConfigInfo> = {};
-    for (const { key, name, authIndex, authIdentity } of entries) {
+    for (const { key, name, authIdentity } of entries) {
       map[key] = {
         name,
-        ...(authIndex ? { authIndex } : {}),
         ...(authIdentity ? { authIdentity } : {}),
       };
     }
@@ -351,7 +377,7 @@ export function getRoutingBindingConfig(yamlContent: string): RoutingBindingConf
 export function updateApiKeyAuthBindingInYaml(
   yamlContent: string,
   apiKey: string,
-  binding: Pick<ProxyApiKeyEntry, 'authIndex' | 'authIdentity'>
+  binding: Pick<ProxyApiKeyEntry, 'authIdentity'>
 ): string {
   try {
     const doc = parseDocument(yamlContent);
@@ -375,7 +401,6 @@ export function updateApiKeyAuthBindingInYaml(
       return {
         ...entry,
         id: makeClientId(),
-        authIndex: binding.authIndex?.trim() || undefined,
         authIdentity: binding.authIdentity?.trim() || undefined,
       };
     });
@@ -825,24 +850,21 @@ export function useVisualConfig() {
 
         setStringInDoc(doc, ['auth-dir'], values.authDir);
         const includeApiKeyBindings = values.routingStrategy === 'account-bind';
-        const hasApiKeyBindings = values.apiKeyEntries.some(
-          ({ authIndex, authIdentity }) =>
-            Boolean(authIndex?.trim()) || Boolean(authIdentity?.trim())
+        const hasApiKeyBindings = values.apiKeyEntries.some(({ authIdentity }) =>
+          Boolean(authIdentity?.trim())
         );
         const apiKeyEntriesChanged =
           JSON.stringify(
-            values.apiKeyEntries.map(({ key, name, authIndex, authIdentity }) => ({
+            values.apiKeyEntries.map(({ key, name, authIdentity }) => ({
               key,
               name,
-              authIndex,
               authIdentity,
             }))
           ) !==
           JSON.stringify(
-            baselineValues.apiKeyEntries.map(({ key, name, authIndex, authIdentity }) => ({
+            baselineValues.apiKeyEntries.map(({ key, name, authIdentity }) => ({
               key,
               name,
-              authIndex,
               authIdentity,
             }))
           );

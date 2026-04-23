@@ -14,6 +14,7 @@ import { animate } from 'motion/mini';
 import type { AnimationPlaybackControlsWithThen } from 'motion-dom';
 import { useInterval } from '@/hooks/useInterval';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
+import { buildApiKeyConfigMap, getRoutingBindingConfig } from '@/hooks/useVisualConfig';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -61,8 +62,10 @@ import {
   type AuthFilesSortMode,
 } from '@/features/authFiles/uiState';
 import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
+import { configFileApi } from '@/services/api';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
+import { maskApiKey } from '@/utils/format';
 import styles from './AuthFilesPage.module.scss';
 
 const easePower3Out = (progress: number) => 1 - (1 - progress) ** 4;
@@ -94,6 +97,17 @@ const getFilterTagIcon = (type: string, resolvedTheme: ResolvedTheme): string | 
       : iconEntry.light;
 };
 
+const resolveAuthIdentity = (file: AuthFileItem): string => {
+  const identity = file['auth_identity'] ?? file.authIdentity;
+  return typeof identity === 'string' ? identity.trim() : '';
+};
+
+const resolveApiKeyDisplayLabel = (name: string, clientKey: string): string => {
+  const trimmedName = name.trim();
+  if (trimmedName) return trimmedName;
+  return maskApiKey(clientKey);
+};
+
 export function AuthFilesPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -114,6 +128,9 @@ export function AuthFilesPage() {
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
   const [sortMode, setSortMode] = useState<AuthFilesSortMode>('default');
   const [batchActionBarVisible, setBatchActionBarVisible] = useState(false);
+  const [boundKeyLabelsByIdentity, setBoundKeyLabelsByIdentity] = useState<
+    Record<string, string[]>
+  >({});
   const floatingBatchActionsRef = useRef<HTMLDivElement>(null);
   const batchActionAnimationRef = useRef<AnimationPlaybackControlsWithThen | null>(null);
   const availableModelsRef = useRef<HTMLDivElement | null>(null);
@@ -267,75 +284,106 @@ export function AuthFilesPage() {
     [loadFiles, sortMode]
   );
 
+  const loadBoundKeyLabels = useCallback(async () => {
+    try {
+      const configYaml = await configFileApi.fetchConfigYaml();
+      const apiKeyConfigMap = configYaml ? buildApiKeyConfigMap(configYaml) : {};
+      const routingBindingConfig = configYaml
+        ? getRoutingBindingConfig(configYaml)
+        : { routingStrategy: 'round-robin', defaultModelAccount: '' };
+      const defaultBindingIdentity =
+        routingBindingConfig.routingStrategy === 'account-bind'
+          ? routingBindingConfig.defaultModelAccount.trim()
+          : '';
+      const next: Record<string, string[]> = {};
+
+      Object.entries(apiKeyConfigMap).forEach(([clientKey, config]) => {
+        const authIdentity = config.authIdentity?.trim() || defaultBindingIdentity;
+        if (!authIdentity) return;
+
+        const label = resolveApiKeyDisplayLabel(config.name, clientKey);
+        if (!label) return;
+
+        const current = next[authIdentity] ?? [];
+        if (!current.includes(label)) {
+          current.push(label);
+        }
+        next[authIdentity] = current;
+      });
+
+      setBoundKeyLabelsByIdentity(next);
+    } catch {
+      setBoundKeyLabelsByIdentity({});
+    }
+  }, []);
+
   const handleHeaderRefresh = useCallback(async () => {
     const latestFiles = await loadFiles();
     await Promise.all([
       refreshKeyStats(),
       loadExcluded(),
       loadModelAlias(),
+      loadBoundKeyLabels(),
       refreshAuthFilesQuota(latestFiles, t),
     ]);
-  }, [loadFiles, refreshKeyStats, loadExcluded, loadModelAlias, t]);
+  }, [loadFiles, refreshKeyStats, loadExcluded, loadModelAlias, loadBoundKeyLabels, t]);
 
   useHeaderRefresh(handleHeaderRefresh);
 
-  const scrollToAvailableModelsAnchor = useCallback(
-    (behavior: ScrollBehavior = 'smooth') => {
-      const target = availableModelsRef.current;
-      if (!target) return;
+  const scrollToAvailableModelsAnchor = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const target = availableModelsRef.current;
+    if (!target) return;
 
-      const scrollContainer = target.closest('.content') as HTMLElement | null;
-      if (!scrollContainer) {
-        target.scrollIntoView({ behavior, block: 'start' });
+    const scrollContainer = target.closest('.content') as HTMLElement | null;
+    if (!scrollContainer) {
+      target.scrollIntoView({ behavior, block: 'start' });
+      return;
+    }
+
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const nextTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 8;
+    const clampedTop = Math.max(0, nextTop);
+
+    if (availableModelsScrollAnimationRef.current !== null) {
+      cancelAnimationFrame(availableModelsScrollAnimationRef.current);
+      availableModelsScrollAnimationRef.current = null;
+    }
+
+    if (behavior !== 'smooth') {
+      scrollContainer.scrollTo({ top: clampedTop, behavior: 'auto' });
+      return;
+    }
+
+    const fromTop = scrollContainer.scrollTop;
+    const distance = clampedTop - fromTop;
+    if (Math.abs(distance) < 1) {
+      scrollContainer.scrollTo({ top: clampedTop, behavior: 'auto' });
+      return;
+    }
+
+    const duration = Math.min(980, Math.max(520, Math.abs(distance) * 0.9));
+    const startAt = performance.now();
+
+    const animateScroll = (timestamp: number) => {
+      const elapsed = timestamp - startAt;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = easeSmoothScroll(progress);
+      scrollContainer.scrollTo({
+        top: fromTop + distance * eased,
+        behavior: 'auto',
+      });
+
+      if (progress < 1) {
+        availableModelsScrollAnimationRef.current = requestAnimationFrame(animateScroll);
         return;
       }
 
-      const containerRect = scrollContainer.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const nextTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 8;
-      const clampedTop = Math.max(0, nextTop);
+      availableModelsScrollAnimationRef.current = null;
+    };
 
-      if (availableModelsScrollAnimationRef.current !== null) {
-        cancelAnimationFrame(availableModelsScrollAnimationRef.current);
-        availableModelsScrollAnimationRef.current = null;
-      }
-
-      if (behavior !== 'smooth') {
-        scrollContainer.scrollTo({ top: clampedTop, behavior: 'auto' });
-        return;
-      }
-
-      const fromTop = scrollContainer.scrollTop;
-      const distance = clampedTop - fromTop;
-      if (Math.abs(distance) < 1) {
-        scrollContainer.scrollTo({ top: clampedTop, behavior: 'auto' });
-        return;
-      }
-
-      const duration = Math.min(980, Math.max(520, Math.abs(distance) * 0.9));
-      const startAt = performance.now();
-
-      const animateScroll = (timestamp: number) => {
-        const elapsed = timestamp - startAt;
-        const progress = Math.min(1, elapsed / duration);
-        const eased = easeSmoothScroll(progress);
-        scrollContainer.scrollTo({
-          top: fromTop + distance * eased,
-          behavior: 'auto',
-        });
-
-        if (progress < 1) {
-          availableModelsScrollAnimationRef.current = requestAnimationFrame(animateScroll);
-          return;
-        }
-
-        availableModelsScrollAnimationRef.current = null;
-      };
-
-      availableModelsScrollAnimationRef.current = requestAnimationFrame(animateScroll);
-    },
-    []
-  );
+    availableModelsScrollAnimationRef.current = requestAnimationFrame(animateScroll);
+  }, []);
 
   useEffect(() => {
     if (!isCurrentLayer) return;
@@ -343,7 +391,8 @@ export function AuthFilesPage() {
     void loadKeyStats().catch(() => {});
     loadExcluded();
     loadModelAlias();
-  }, [isCurrentLayer, loadFiles, loadKeyStats, loadExcluded, loadModelAlias]);
+    void loadBoundKeyLabels();
+  }, [isCurrentLayer, loadFiles, loadKeyStats, loadExcluded, loadModelAlias, loadBoundKeyLabels]);
 
   useInterval(
     () => {
@@ -437,6 +486,18 @@ export function AuthFilesPage() {
     [pageItems]
   );
   const selectedNames = useMemo(() => Array.from(selectedFiles), [selectedFiles]);
+  const boundKeyLabelsByFileName = useMemo(() => {
+    const next = new Map<string, string[]>();
+    files.forEach((file) => {
+      const authIdentity = resolveAuthIdentity(file);
+      if (!authIdentity) return;
+
+      const labels = boundKeyLabelsByIdentity[authIdentity];
+      if (!labels?.length) return;
+      next.set(file.name, labels);
+    });
+    return next;
+  }, [files, boundKeyLabelsByIdentity]);
 
   const showDetails = (file: AuthFileItem) => {
     setSelectedFile(file);
@@ -736,6 +797,7 @@ export function AuthFilesPage() {
               <AuthFileCard
                 key={file.name}
                 file={file}
+                boundKeyLabels={boundKeyLabelsByFileName.get(file.name) ?? []}
                 selected={selectedFiles.has(file.name)}
                 resolvedTheme={resolvedTheme}
                 disableControls={disableControls}

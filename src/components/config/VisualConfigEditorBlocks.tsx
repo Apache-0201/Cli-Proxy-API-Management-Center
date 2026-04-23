@@ -38,14 +38,14 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   disabled,
   onChange,
   isAccountBind = false,
-  authIndexOptions = [],
+  authBindingOptions = [],
   defaultModelAccount = '',
 }: {
   value: ProxyApiKeyEntry[];
   disabled?: boolean;
   onChange: (nextValue: ProxyApiKeyEntry[]) => void;
   isAccountBind?: boolean;
-  authIndexOptions?: AuthBindingOption[];
+  authBindingOptions?: AuthBindingOption[];
   defaultModelAccount?: string;
 }) {
   const { t } = useTranslation();
@@ -55,45 +55,36 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   const apiKeyHintId = `${apiKeyInputId}-hint`;
   const apiKeyErrorId = `${apiKeyInputId}-error`;
   const nameInputId = `${apiKeyInputId}-name`;
-  const authIndexSelectId = `${apiKeyInputId}-auth-index`;
+  const authBindingSelectId = `${apiKeyInputId}-auth-binding`;
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [keyInputValue, setKeyInputValue] = useState('');
   const [nameInputValue, setNameInputValue] = useState('');
-  const [authIndexValue, setAuthIndexValue] = useState('');
+  const [bindingValue, setBindingValue] = useState('');
   const [formError, setFormError] = useState('');
 
   const resolveBindingValue = (entry?: ProxyApiKeyEntry) => {
     if (!isAccountBind) return '';
-    const configured =
-      entry?.authIdentity?.trim() || entry?.authIndex?.trim() || defaultModelAccount;
+    const configured = entry?.authIdentity?.trim() || defaultModelAccount.trim();
     if (!configured) return '';
-    const option = authIndexOptions.find(
-      (item) =>
-        item.value === configured ||
-        item.authIndex === configured ||
-        item.authIdentity === configured
+    const option = authBindingOptions.find(
+      (item) => item.value === configured || item.authIdentity === configured
     );
     return option?.value ?? configured;
   };
 
-  const resolveSelectedBinding = (
-    value: string
-  ): Pick<ProxyApiKeyEntry, 'authIndex' | 'authIdentity'> => {
+  const resolveSelectedBinding = (value: string): Pick<ProxyApiKeyEntry, 'authIdentity'> => {
     const trimmed = value.trim();
     if (!trimmed) return {};
-    const option = authIndexOptions.find(
-      (item) =>
-        item.value === trimmed || item.authIndex === trimmed || item.authIdentity === trimmed
+    const option = authBindingOptions.find(
+      (item) => item.value === trimmed || item.authIdentity === trimmed
     );
     if (option) {
       return {
-        ...(option.authIndex ? { authIndex: option.authIndex } : {}),
         ...(option.authIdentity ? { authIdentity: option.authIdentity } : {}),
       };
     }
-    if (trimmed.includes(':')) return { authIdentity: trimmed };
-    return { authIndex: trimmed };
+    return { authIdentity: trimmed };
   };
 
   function generateSecureApiKey(): string {
@@ -107,7 +98,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setEditingEntryId(null);
     setKeyInputValue('');
     setNameInputValue('');
-    setAuthIndexValue(resolveBindingValue());
+    setBindingValue(resolveBindingValue());
     setFormError('');
     setModalOpen(true);
   };
@@ -117,7 +108,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setEditingEntryId(entryId);
     setKeyInputValue(entry?.key ?? '');
     setNameInputValue(entry?.name ?? '');
-    setAuthIndexValue(resolveBindingValue(entry));
+    setBindingValue(resolveBindingValue(entry));
     setFormError('');
     setModalOpen(true);
   };
@@ -126,7 +117,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setModalOpen(false);
     setKeyInputValue('');
     setNameInputValue('');
-    setAuthIndexValue('');
+    setBindingValue('');
     setEditingEntryId(null);
     setFormError('');
   };
@@ -146,14 +137,14 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       return;
     }
 
-    const trimmedAuthIndex = isAccountBind ? authIndexValue.trim() : '';
-    if (isAccountBind && !trimmedAuthIndex) {
+    const trimmedBindingValue = isAccountBind ? bindingValue.trim() : '';
+    if (isAccountBind && !trimmedBindingValue) {
       setFormError(t('config_management.visual.api_keys.error_auth_index_required'));
       return;
     }
 
     const trimmedName = nameInputValue.trim();
-    const selectedBinding = isAccountBind ? resolveSelectedBinding(trimmedAuthIndex) : {};
+    const selectedBinding = isAccountBind ? resolveSelectedBinding(trimmedBindingValue) : {};
     const newEntry: ProxyApiKeyEntry = {
       id: makeClientId(),
       key: trimmedKey,
@@ -171,7 +162,6 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                 ...e,
                 key: trimmedKey,
                 name: trimmedName,
-                authIndex: undefined,
                 authIdentity: undefined,
                 ...selectedBinding,
               }
@@ -194,6 +184,21 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setKeyInputValue(generateSecureApiKey());
     setFormError('');
   };
+
+  const selectOptions = useMemo(() => {
+    const options: AuthBindingOption[] = [...authBindingOptions];
+    const trimmed = bindingValue.trim();
+    if (
+      trimmed &&
+      !options.some((item) => item.value === trimmed || item.authIdentity === trimmed)
+    ) {
+      options.push({ value: trimmed, label: trimmed, authIdentity: trimmed });
+    }
+    return [
+      { value: '', label: t('config_management.visual.api_keys.auth_index_placeholder') },
+      ...options,
+    ];
+  }, [authBindingOptions, bindingValue, t]);
 
   return (
     <div className="form-group" style={{ marginBottom: 0 }}>
@@ -330,19 +335,16 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
         </div>
         {isAccountBind && (
           <div className="form-group">
-            <label htmlFor={authIndexSelectId}>
+            <label htmlFor={authBindingSelectId}>
               {t('config_management.visual.api_keys.auth_index_label')}
               <span style={{ color: 'var(--color-danger, #e53e3e)', marginLeft: 2 }}>*</span>
             </label>
             <Select
-              id={authIndexSelectId}
-              value={authIndexValue}
-              options={[
-                { value: '', label: t('config_management.visual.api_keys.auth_index_placeholder') },
-                ...authIndexOptions,
-              ]}
+              id={authBindingSelectId}
+              value={bindingValue}
+              options={selectOptions}
               disabled={disabled}
-              onChange={(v) => setAuthIndexValue(v)}
+              onChange={(v) => setBindingValue(v)}
             />
           </div>
         )}

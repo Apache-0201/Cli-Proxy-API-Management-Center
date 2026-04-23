@@ -179,6 +179,17 @@ export interface MonitorHourlyTokensData {
   cached_tokens: number[];
 }
 
+export interface MonitorHourlyPerformanceData {
+  slots: string[];
+  avg_rpm: number[];
+  avg_first_token_latency_ms: number[];
+  granularity: 'hour' | 'minute';
+  time_range?: {
+    start_time?: string;
+    end_time?: string;
+  };
+}
+
 export interface MonitorServiceHealthBlock {
   success: number;
   failure: number;
@@ -298,6 +309,14 @@ export const monitorApi = {
 
   getHourlyTokens: (params: MonitorTimeRangeQuery & { hours?: number } = {}) =>
     apiClient.get<MonitorHourlyTokensData>('/custom/monitor/hourly-tokens', {
+      params,
+      timeout: MONITOR_TIMEOUT_MS,
+    }),
+
+  getHourlyPerformance: (
+    params: MonitorTimeRangeQuery & { hours?: 6 | 12 | 24; granularity?: 'hour' | 'minute' } = {}
+  ) =>
+    apiClient.get<MonitorHourlyPerformanceData>('/custom/monitor/hourly-performance', {
       params,
       timeout: MONITOR_TIMEOUT_MS,
     }),

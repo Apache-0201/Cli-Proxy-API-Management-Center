@@ -86,13 +86,13 @@ export type ProxyApiKeyEntry = {
   id: string;
   key: string;
   name: string;
-  authIndex?: string;
   authIdentity?: string;
 };
 
 export type AuthBindingOption = {
   value: string;
   label: string;
+  authId?: string;
   authIndex?: string;
   authIdentity?: string;
 };

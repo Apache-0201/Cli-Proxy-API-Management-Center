@@ -104,26 +104,19 @@ function resolveBindingOption(
 ): AuthBindingOption | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  return options.find(
-    (item) => item.value === trimmed || item.authIndex === trimmed || item.authIdentity === trimmed
-  );
+  return options.find((item) => item.value === trimmed || item.authIdentity === trimmed);
 }
 
-function selectedBindingPayload(
-  value: string,
-  options: AuthBindingOption[]
-): Pick<ApiKeyConfigInfo, 'authIndex' | 'authIdentity'> {
+function selectedBindingPayload(value: string, options: AuthBindingOption[]): Pick<ApiKeyConfigInfo, 'authIdentity'> {
   const trimmed = value.trim();
   if (!trimmed) return {};
   const option = resolveBindingOption(trimmed, options);
   if (option) {
     return {
-      ...(option.authIndex ? { authIndex: option.authIndex } : {}),
       ...(option.authIdentity ? { authIdentity: option.authIdentity } : {}),
     };
   }
-  if (trimmed.includes(':')) return { authIdentity: trimmed };
-  return { authIndex: trimmed };
+  return { authIdentity: trimmed };
 }
 
 function compareRows(
@@ -318,10 +311,9 @@ export function KeyTokenStats({
   const rows = useMemo<KeyTokenRow[]>(() => {
     return items.map((item) => {
       const config = apiKeyConfigMap[item.api_key];
-      const configuredBinding =
-        config?.authIdentity?.trim() || config?.authIndex?.trim() || defaultModelAccount.trim();
+      const configuredBinding = config?.authIdentity?.trim() || defaultModelAccount.trim();
       const option = resolveBindingOption(configuredBinding, authBindingOptions);
-      const bindingValue = option?.value ?? configuredBinding;
+      const bindingValue = option?.value ?? '';
       const bindingAuthIndex = option?.authIndex ?? '';
       const bindingLabel =
         option?.label ??
