@@ -26,6 +26,7 @@ interface RequestLogsProps {
   providerTypeMap: Record<string, string>;
   apiFilter: string;
   apiKeyNameMap?: Record<string, string>;
+  authIndexDisplayMap?: Record<string, string>;
 }
 
 interface LogEntry {
@@ -57,6 +58,7 @@ export function RequestLogs({
   providerTypeMap,
   apiFilter,
   apiKeyNameMap = {},
+  authIndexDisplayMap = {},
 }: RequestLogsProps) {
   const { t } = useTranslation();
   const [filterApi, setFilterApi] = useState('');
@@ -275,6 +277,14 @@ export function RequestLogs({
     return tps.toFixed(1);
   };
 
+  const formatAPIKeyDisplay = useCallback(
+    (apiKey: string) => {
+      const name = apiKeyNameMap[apiKey];
+      return name ? `${name} (${apiKey})` : apiKey;
+    },
+    [apiKeyNameMap]
+  );
+
   const goToPage = (nextPage: number) => {
     if (nextPage < 1) return;
     if (totalPages > 0 && nextPage > totalPages) return;
@@ -284,6 +294,7 @@ export function RequestLogs({
   const renderRow = (entry: LogEntry) => {
     const disabled = isModelDisabled(entry.source, entry.model);
     const authDisplayName = entry.authIndex || '-';
+    const channelDisplayName = authIndexDisplayMap[entry.authIndex] || entry.authIndex || '-';
 
     const apiKeyName = apiKeyNameMap[entry.apiKey];
 
@@ -301,15 +312,8 @@ export function RequestLogs({
           )}
         </td>
         <td title={entry.model}>{entry.model}</td>
-        <td title={entry.source}>
-          {entry.providerName ? (
-            <>
-              <span className={styles.channelName}>{entry.providerName}</span>
-              <span className={styles.channelSecret}> ({entry.maskedKey})</span>
-            </>
-          ) : (
-            entry.maskedKey
-          )}
+        <td title={channelDisplayName}>
+          <span className={styles.channelName}>{channelDisplayName}</span>
         </td>
         <td>
           <span className={`${styles.statusPill} ${entry.failed ? styles.failed : styles.success}`}>
@@ -401,7 +405,7 @@ export function RequestLogs({
             <option value="">{t('monitor.logs.all_apis')}</option>
             {filterOptions.apis.map((api) => (
               <option key={api} value={api}>
-                {maskSecret(api)}
+                {formatAPIKeyDisplay(api)}
               </option>
             ))}
           </select>

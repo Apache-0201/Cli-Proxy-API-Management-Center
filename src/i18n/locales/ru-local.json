@@ -1,7 +1,13 @@
 {
   "monitor": {
+    "api_filter_placeholder": "Поиск по имени API или ключу",
     "yesterday": "Вчера",
     "day_before_yesterday": "Позавчера",
+    "hourly": {
+      "last_7d": "Последние 7 дней",
+      "granularity_hour": "По часам",
+      "granularity_minute": "По минутам"
+    },
     "key_stats": {
       "title": "Мониторинг расхода токенов",
       "view_table": "Детали",

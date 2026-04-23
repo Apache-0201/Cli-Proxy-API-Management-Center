@@ -55,6 +55,35 @@ ChartJS.register(
 // 时间范围选项
 export type TimeRange = 'yesterday' | 'dayBeforeYesterday' | 1 | 7 | 14 | 30;
 
+function extractStringField(record: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return '';
+}
+
+function buildAuthIndexDisplayMap(authFiles: ReadonlyArray<Record<string, unknown>>): Record<string, string> {
+  const map: Record<string, string> = {};
+
+  authFiles.forEach((authFile) => {
+    const authIndex = extractStringField(authFile, 'auth_index', 'authIndex');
+    if (!authIndex) return;
+
+    const display =
+      extractStringField(authFile, 'note') ||
+      extractStringField(authFile, 'email') ||
+      authIndex;
+
+    map[authIndex] = display;
+  });
+
+  return map;
+}
+
 export function MonitorPage() {
   const { t } = useTranslation();
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
@@ -70,6 +99,7 @@ export function MonitorPage() {
   const [providerTypeMap, setProviderTypeMap] = useState<Record<string, string>>({});
   const [apiKeyNameMap, setApiKeyNameMap] = useState<Record<string, string>>({});
   const [apiKeyConfigMap, setApiKeyConfigMap] = useState<Record<string, ApiKeyConfigInfo>>({});
+  const [authIndexDisplayMap, setAuthIndexDisplayMap] = useState<Record<string, string>>({});
   const [authBindingOptions, setAuthBindingOptions] = useState<AuthBindingOption[]>([]);
   const [routingStrategy, setRoutingStrategy] =
     useState<VisualConfigValues['routingStrategy']>('round-robin');
@@ -184,6 +214,7 @@ export function MonitorPage() {
       setApiKeyNameMap(configYaml ? buildApiKeyNameMap(configYaml) : {});
       setApiKeyConfigMap(configYaml ? buildApiKeyConfigMap(configYaml) : {});
       setAuthBindingOptions(buildAuthBindingOptions(authFiles as Record<string, unknown>[]));
+      setAuthIndexDisplayMap(buildAuthIndexDisplayMap(authFiles as Record<string, unknown>[]));
       const bindingConfig = getRoutingBindingConfig(configYaml);
       setRoutingStrategy(bindingConfig.routingStrategy);
       setDefaultModelAccount(bindingConfig.defaultModelAccount);
@@ -323,6 +354,7 @@ export function MonitorPage() {
         providerTypeMap={providerTypeMap}
         apiFilter={apiFilter}
         apiKeyNameMap={apiKeyNameMap}
+        authIndexDisplayMap={authIndexDisplayMap}
       />
     </div>
   );

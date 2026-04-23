@@ -12,7 +12,7 @@ interface HourlyPerformanceChartProps {
   isDark: boolean;
 }
 
-type HourRange = 6 | 12 | 24;
+type HourRange = 6 | 12 | 24 | 168;
 type PerformanceGranularity = 'hour' | 'minute';
 
 const EMPTY_DATA: MonitorHourlyPerformanceData = {
@@ -28,6 +28,7 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
   const [granularity, setGranularity] = useState<PerformanceGranularity>('hour');
   const [loading, setLoading] = useState(true);
   const [performanceData, setPerformanceData] = useState<MonitorHourlyPerformanceData>(EMPTY_DATA);
+  const minuteGranularityDisabled = hourRange > 24;
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +36,7 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
 
     const params = {
       hours: hourRange,
-      granularity,
+      granularity: minuteGranularityDisabled ? 'hour' : granularity,
       ...buildMonitorTimeRangeParams(timeRange),
       ...(apiFilter ? { api_filter: apiFilter } : {}),
     };
@@ -54,27 +55,31 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
     });
 
     return () => { cancelled = true; };
-  }, [timeRange, apiFilter, hourRange, granularity]);
+  }, [timeRange, apiFilter, hourRange, granularity, minuteGranularityDisabled]);
 
   const hourRangeLabel = useMemo(() => {
     if (hourRange === 6) return t('monitor.hourly.last_6h');
     if (hourRange === 12) return t('monitor.hourly.last_12h');
+    if (hourRange === 168) return t('monitor.hourly.last_7d');
     return t('monitor.hourly.last_24h');
   }, [hourRange, t]);
 
   const granularityLabel = useMemo(() => {
-    return granularity === 'minute'
+    return !minuteGranularityDisabled && granularity === 'minute'
       ? t('monitor.hourly.granularity_minute')
       : t('monitor.hourly.granularity_hour');
-  }, [granularity, t]);
+  }, [granularity, minuteGranularityDisabled, t]);
 
   const chartData = useMemo(() => {
     const labels = performanceData.slots.map((slot) => {
       const date = new Date(slot);
-      if (granularity === 'minute') {
+      if (!minuteGranularityDisabled && granularity === 'minute') {
         const hours = String(date.getHours()).padStart(2, '0');
         const minutes = String(date.getMinutes()).padStart(2, '0');
         return `${hours}:${minutes}`;
+      }
+      if (hourRange === 168) {
+        return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:00`;
       }
       return `${date.getHours()}:00`;
     });
@@ -110,7 +115,7 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
         },
       ],
     };
-  }, [performanceData, granularity, t]);
+  }, [performanceData, granularity, hourRange, minuteGranularityDisabled, t]);
 
   const chartOptions = useMemo(() => ({
     responsive: true,
@@ -161,7 +166,12 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
           font: {
             size: 11,
           },
-          maxTicksLimit: granularity === 'minute' ? 12 : undefined,
+          maxTicksLimit:
+            !minuteGranularityDisabled && granularity === 'minute'
+              ? 12
+              : hourRange === 168
+                ? 14
+                : undefined,
         },
       },
       y: {
@@ -207,7 +217,14 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
         },
       },
     },
-  }), [granularity, isDark, t]);
+  }), [granularity, hourRange, isDark, minuteGranularityDisabled, t]);
+
+  const handleHourRangeChange = (nextRange: HourRange) => {
+    setHourRange(nextRange);
+    if (nextRange > 24 && granularity === 'minute') {
+      setGranularity('hour');
+    }
+  };
 
   return (
     <div className={styles.chartCard}>
@@ -218,37 +235,48 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
             {hourRangeLabel} · {granularityLabel}
           </p>
         </div>
-        <div className={styles.chartControls}>
-          <button
-            className={`${styles.chartControlBtn} ${hourRange === 6 ? styles.active : ''}`}
-            onClick={() => setHourRange(6)}
-          >
-            {t('monitor.hourly.last_6h')}
-          </button>
-          <button
-            className={`${styles.chartControlBtn} ${hourRange === 12 ? styles.active : ''}`}
-            onClick={() => setHourRange(12)}
-          >
-            {t('monitor.hourly.last_12h')}
-          </button>
-          <button
-            className={`${styles.chartControlBtn} ${hourRange === 24 ? styles.active : ''}`}
-            onClick={() => setHourRange(24)}
-          >
-            {t('monitor.hourly.last_24h')}
-          </button>
-          <button
-            className={`${styles.chartControlBtn} ${granularity === 'hour' ? styles.active : ''}`}
-            onClick={() => setGranularity('hour')}
-          >
-            {t('monitor.hourly.granularity_hour')}
-          </button>
-          <button
-            className={`${styles.chartControlBtn} ${granularity === 'minute' ? styles.active : ''}`}
-            onClick={() => setGranularity('minute')}
-          >
-            {t('monitor.hourly.granularity_minute')}
-          </button>
+        <div className={styles.segmentedChartControls}>
+          <div className={styles.chartControls}>
+            <button
+              className={`${styles.chartControlBtn} ${hourRange === 6 ? styles.active : ''}`}
+              onClick={() => handleHourRangeChange(6)}
+            >
+              {t('monitor.hourly.last_6h')}
+            </button>
+            <button
+              className={`${styles.chartControlBtn} ${hourRange === 12 ? styles.active : ''}`}
+              onClick={() => handleHourRangeChange(12)}
+            >
+              {t('monitor.hourly.last_12h')}
+            </button>
+            <button
+              className={`${styles.chartControlBtn} ${hourRange === 24 ? styles.active : ''}`}
+              onClick={() => handleHourRangeChange(24)}
+            >
+              {t('monitor.hourly.last_24h')}
+            </button>
+            <button
+              className={`${styles.chartControlBtn} ${hourRange === 168 ? styles.active : ''}`}
+              onClick={() => handleHourRangeChange(168)}
+            >
+              {t('monitor.hourly.last_7d')}
+            </button>
+          </div>
+          <div className={styles.chartControls}>
+            <button
+              className={`${styles.chartControlBtn} ${granularity === 'hour' || minuteGranularityDisabled ? styles.active : ''}`}
+              onClick={() => setGranularity('hour')}
+            >
+              {t('monitor.hourly.granularity_hour')}
+            </button>
+            <button
+              className={`${styles.chartControlBtn} ${granularity === 'minute' ? styles.active : ''}`}
+              onClick={() => setGranularity('minute')}
+              disabled={minuteGranularityDisabled}
+            >
+              {t('monitor.hourly.granularity_minute')}
+            </button>
+          </div>
         </div>
       </div>
 
