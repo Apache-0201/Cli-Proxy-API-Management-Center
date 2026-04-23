@@ -230,6 +230,7 @@ export interface MonitorKeyTokenStatsItem {
   account_token_share: number;
   total_token_share: number;
   auth_tokens?: Record<string, number>;
+  source_tokens?: Record<string, number>;
 }
 
 export interface MonitorKeyTokenStatsResponse {

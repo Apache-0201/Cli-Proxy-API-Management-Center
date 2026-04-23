@@ -9,6 +9,7 @@ import { monitorApi, configFileApi, type MonitorKeyTokenStatsItem } from '@/serv
 import {
   buildMonitorTimeRangeParams,
   formatCompactTokenNumber,
+  formatProviderDisplay,
   maskSecret,
   type DateRange,
 } from '@/utils/monitor';
@@ -33,6 +34,8 @@ interface KeyTokenStatsProps {
   apiFilter: string;
   isDark: boolean;
   apiKeyConfigMap: Record<string, ApiKeyConfigInfo>;
+  providerMap: Record<string, string>;
+  authSourceDisplayMap: Record<string, string>;
   authBindingOptions: AuthBindingOption[];
   isAccountBind: boolean;
   defaultModelAccount: string;
@@ -50,9 +53,10 @@ type KeyTokenRow = MonitorKeyTokenStatsItem & {
   effectiveTotalShare: number;
 };
 
-type AccountScope = {
-  authIndex: string;
+type SourceScope = {
+  id: string;
   label: string;
+  sources: string[];
 };
 
 type KeyTokenDonutSlice = {
@@ -119,23 +123,24 @@ function selectedBindingPayload(value: string, options: AuthBindingOption[]): Pi
   return { authIdentity: trimmed };
 }
 
-function getActualAuthScopeTokens(
-  item: Pick<MonitorKeyTokenStatsItem, 'auth_tokens' | 'auth_index' | 'total_tokens'>,
-  authIndex: string
+function getActualSourceScopeTokens(
+  item: Pick<MonitorKeyTokenStatsItem, 'source_tokens'>,
+  source: string
 ): number {
-  const trimmed = authIndex.trim();
+  const trimmed = source.trim();
   if (!trimmed) return 0;
-
-  const authTokens = item.auth_tokens?.[trimmed];
-  if (typeof authTokens === 'number' && Number.isFinite(authTokens) && authTokens > 0) {
-    return authTokens;
+  const sourceTokens = item.source_tokens?.[trimmed];
+  if (typeof sourceTokens === 'number' && Number.isFinite(sourceTokens) && sourceTokens > 0) {
+    return sourceTokens;
   }
-
-  if (item.auth_index === trimmed) {
-    return Math.max(0, item.total_tokens);
-  }
-
   return 0;
+}
+
+function getSourceScopeTokens(
+  item: Pick<MonitorKeyTokenStatsItem, 'source_tokens'>,
+  sources: readonly string[]
+): number {
+  return sources.reduce((sum, source) => sum + getActualSourceScopeTokens(item, source), 0);
 }
 
 function compareRows(
@@ -232,6 +237,8 @@ export function KeyTokenStats({
   apiFilter,
   isDark,
   apiKeyConfigMap,
+  providerMap,
+  authSourceDisplayMap,
   authBindingOptions,
   isAccountBind,
   defaultModelAccount,
@@ -366,38 +373,36 @@ export function KeyTokenStats({
     totalTokens,
   ]);
 
-  const accountScopes = useMemo<AccountScope[]>(() => {
-    const scopes: AccountScope[] = [];
-    const seen = new Set<string>();
-    const labels = new Map<string, string>();
+  const sourceScopes = useMemo<SourceScope[]>(() => {
+    const groupedSources = new Map<string, Set<string>>();
+    const orderedLabels: string[] = [];
 
-    authBindingOptions.forEach((option) => {
-      const authIndex = option.authIndex?.trim();
-      if (!authIndex || seen.has(authIndex)) return;
-      const label = option.label || authIndex;
-      labels.set(authIndex, label);
-      scopes.push({ authIndex, label });
-      seen.add(authIndex);
-    });
+    const addScope = (source: string) => {
+      const trimmed = source.trim();
+      if (!trimmed) return;
 
-    Object.keys(accountTotals).forEach((authIndex) => {
-      const trimmed = authIndex.trim();
-      if (!trimmed || seen.has(trimmed)) return;
-      scopes.push({ authIndex: trimmed, label: labels.get(trimmed) || trimmed });
-      seen.add(trimmed);
-    });
+      const label = authSourceDisplayMap[trimmed] || formatProviderDisplay(trimmed, providerMap);
+      let group = groupedSources.get(label);
+      if (!group) {
+        group = new Set<string>();
+        groupedSources.set(label, group);
+        orderedLabels.push(label);
+      }
+      group.add(trimmed);
+    };
 
     rows.forEach((row) => {
-      Object.keys(row.auth_tokens || {}).forEach((authIndex) => {
-        const trimmed = authIndex.trim();
-        if (!trimmed || seen.has(trimmed)) return;
-        scopes.push({ authIndex: trimmed, label: labels.get(trimmed) || trimmed });
-        seen.add(trimmed);
+      Object.keys(row.source_tokens || {}).forEach((source) => {
+        addScope(source);
       });
     });
 
-    return scopes;
-  }, [accountTotals, authBindingOptions, rows]);
+    return orderedLabels.map((label) => ({
+      id: label,
+      label,
+      sources: Array.from(groupedSources.get(label) || []),
+    }));
+  }, [authSourceDisplayMap, providerMap, rows]);
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => compareRows(a, b, sortBy, sortDirection));
@@ -431,16 +436,12 @@ export function KeyTokenStats({
       slices: buildDonutSlices(rows, totalTokens, (row) => row.total_tokens, t),
     });
 
-    accountScopes.forEach((scope) => {
-      const scopeRows = rows.filter((row) => getActualAuthScopeTokens(row, scope.authIndex) > 0);
-      const fallbackTotal = scopeRows.reduce(
-        (sum, row) => sum + getActualAuthScopeTokens(row, scope.authIndex),
-        0
-      );
-      const scopeTotal = Math.max(0, accountTotals[scope.authIndex] ?? fallbackTotal);
+    sourceScopes.forEach((scope) => {
+      const scopeRows = rows.filter((row) => getSourceScopeTokens(row, scope.sources) > 0);
+      const scopeTotal = scopeRows.reduce((sum, row) => sum + getSourceScopeTokens(row, scope.sources), 0);
 
       sections.push({
-        id: scope.authIndex,
+        id: scope.id,
         title: scope.label,
         subtitle: t('monitor.key_stats.donut_scope_account_hint'),
         totalTokens: scopeTotal,
@@ -448,14 +449,14 @@ export function KeyTokenStats({
         slices: buildDonutSlices(
           scopeRows,
           scopeTotal,
-          (row) => getActualAuthScopeTokens(row, scope.authIndex),
+          (row) => getSourceScopeTokens(row, scope.sources),
           t
         ),
       });
     });
 
     return sections;
-  }, [accountScopes, accountTotals, rows, t, totalTokens]);
+  }, [rows, sourceScopes, t, totalTokens]);
 
   useEffect(() => {
     setPage(1);

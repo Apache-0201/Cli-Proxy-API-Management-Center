@@ -360,6 +360,8 @@ export function MonitorPage() {
         apiFilter={apiFilter}
         isDark={isDark}
         apiKeyConfigMap={apiKeyConfigMap}
+        providerMap={providerMap}
+        authSourceDisplayMap={authSourceDisplayMap}
         authBindingOptions={authBindingOptions}
         isAccountBind={routingStrategy === 'account-bind'}
         defaultModelAccount={defaultModelAccount}
