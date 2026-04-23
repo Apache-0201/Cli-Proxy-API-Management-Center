@@ -234,6 +234,26 @@ function extractAuthBindingId(raw: Record<string, unknown>): string {
   return typeof authId === 'string' ? authId.trim() : '';
 }
 
+function extractAuthBindingSourceKeys(raw: Record<string, unknown>): string[] {
+  const candidates = [
+    raw.account,
+    raw.email,
+    raw.name,
+    raw.label,
+  ];
+
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  candidates.forEach((candidate) => {
+    if (typeof candidate !== 'string') return;
+    const trimmed = candidate.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    keys.push(trimmed);
+  });
+  return keys;
+}
+
 export function buildAuthBindingOptions(
   authFiles: ReadonlyArray<Record<string, unknown>>
 ): AuthBindingOption[] {
@@ -247,12 +267,14 @@ export function buildAuthBindingOptions(
     const authId = extractAuthBindingId(authFile);
     const label = extractAuthBindingNote(authFile) || authId || authIdentity;
     const authIndex = extractAuthBindingIndex(authFile);
+    const sourceKeys = extractAuthBindingSourceKeys(authFile);
     options.push({
       value: authIdentity,
       label,
       ...(authId ? { authId } : {}),
       ...(authIndex ? { authIndex } : {}),
       authIdentity,
+      ...(sourceKeys.length > 0 ? { sourceKeys } : {}),
     });
     seen.add(authIdentity);
   }

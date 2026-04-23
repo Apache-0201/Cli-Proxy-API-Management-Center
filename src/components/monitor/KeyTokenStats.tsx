@@ -47,6 +47,7 @@ type KeyTokenRow = MonitorKeyTokenStatsItem & {
   bindingValue: string;
   bindingLabel: string;
   bindingAuthIndex: string;
+  bindingSourceKeys: string[];
   boundKeyTokens: number;
   effectiveAccountTokens: number;
   effectiveAccountShare: number;
@@ -327,12 +328,24 @@ export function KeyTokenStats({
         label: option.label || value,
         ...(option.authIndex?.trim() ? { authIndex: option.authIndex.trim() } : {}),
         ...(option.authIdentity?.trim() ? { authIdentity: option.authIdentity.trim() } : {}),
+        ...(option.sourceKeys?.length ? { sourceKeys: option.sourceKeys } : {}),
       });
       seen.add(value);
     });
 
     return options;
   }, [authBindingOptions, t]);
+
+  const sourceTokenTotals = useMemo<Record<string, number>>(() => {
+    const totals: Record<string, number> = {};
+    items.forEach((item) => {
+      Object.entries(item.source_tokens || {}).forEach(([source, tokens]) => {
+        if (!source.trim()) return;
+        totals[source] = (totals[source] || 0) + (Number.isFinite(tokens) ? tokens : 0);
+      });
+    });
+    return totals;
+  }, [items]);
 
   const rows = useMemo<KeyTokenRow[]>(() => {
     return items.map((item) => {
@@ -341,15 +354,27 @@ export function KeyTokenStats({
       const option = resolveBindingOption(configuredBinding, authBindingOptions);
       const bindingValue = option?.value ?? '';
       const bindingAuthIndex = option?.authIndex ?? '';
+      const bindingSourceKeys = Array.from(
+        new Set((option?.sourceKeys || []).map((value) => value.trim()).filter(Boolean))
+      );
       const bindingLabel =
         option?.label ??
         (configuredBinding ? t('monitor.key_stats.binding_missing') : t('monitor.key_stats.binding_unset'));
-      const effectiveAccountTokens = bindingAuthIndex
+      const scopedAccountTokens = bindingSourceKeys.reduce(
+        (sum, source) => sum + (sourceTokenTotals[source] ?? 0),
+        0
+      );
+      const scopedBoundKeyTokens = getSourceScopeTokens(item, bindingSourceKeys);
+      const fallbackAccountTokens = bindingAuthIndex
         ? accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0
-        : 0;
-      const boundKeyTokens =
+        : item.account_tokens ?? 0;
+      const fallbackBoundKeyTokens =
         item.auth_tokens?.[bindingAuthIndex] ??
         (bindingAuthIndex === item.auth_index ? item.total_tokens : 0);
+      const useSourceScopedStats =
+        bindingSourceKeys.length > 0 && (scopedAccountTokens > 0 || scopedBoundKeyTokens > 0);
+      const effectiveAccountTokens = useSourceScopedStats ? scopedAccountTokens : fallbackAccountTokens;
+      const boundKeyTokens = useSourceScopedStats ? scopedBoundKeyTokens : fallbackBoundKeyTokens;
 
       return {
         ...item,
@@ -357,6 +382,7 @@ export function KeyTokenStats({
         bindingValue,
         bindingLabel,
         bindingAuthIndex,
+        bindingSourceKeys,
         boundKeyTokens,
         effectiveAccountTokens,
         effectiveAccountShare: calcShare(boundKeyTokens, effectiveAccountTokens),
@@ -369,6 +395,7 @@ export function KeyTokenStats({
     authBindingOptions,
     defaultModelAccount,
     items,
+    sourceTokenTotals,
     t,
     totalTokens,
   ]);

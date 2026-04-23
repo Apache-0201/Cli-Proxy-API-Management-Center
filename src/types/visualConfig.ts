@@ -95,6 +95,7 @@ export type AuthBindingOption = {
   authId?: string;
   authIndex?: string;
   authIdentity?: string;
+  sourceKeys?: string[];
 };
 
 export const makeClientId = () => {

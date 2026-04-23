@@ -90,11 +90,13 @@ function buildAuthSourceDisplayMap(authFiles: ReadonlyArray<Record<string, unkno
   authFiles.forEach((authFile) => {
     const display =
       extractStringField(authFile, 'note') ||
+      extractStringField(authFile, 'account') ||
       extractStringField(authFile, 'email') ||
       extractStringField(authFile, 'name');
     if (!display) return;
 
     const keys = [
+      extractStringField(authFile, 'account'),
       extractStringField(authFile, 'name'),
       extractStringField(authFile, 'email'),
       extractStringField(authFile, 'label'),
