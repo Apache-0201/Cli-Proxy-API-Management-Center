@@ -12,11 +12,33 @@ import enLocal from './locales/en-local.json';
 import ruLocal from './locales/ru-local.json';
 import { getInitialLanguage } from '@/utils/language';
 
+type LocaleObject = Record<string, unknown>;
+
+const isPlainLocaleObject = (value: unknown): value is LocaleObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const mergeLocale = (base: LocaleObject, overrides: LocaleObject): LocaleObject => {
+  const merged: LocaleObject = { ...base };
+
+  for (const [key, overrideValue] of Object.entries(overrides)) {
+    const baseValue = merged[key];
+
+    if (isPlainLocaleObject(baseValue) && isPlainLocaleObject(overrideValue)) {
+      merged[key] = mergeLocale(baseValue, overrideValue);
+      continue;
+    }
+
+    merged[key] = overrideValue;
+  }
+
+  return merged;
+};
+
 i18n.use(initReactI18next).init({
   resources: {
-    'zh-CN': { translation: { ...zhCN, ...zhCNLocal } },
-    en: { translation: { ...en, ...enLocal } },
-    ru: { translation: { ...ru, ...ruLocal } }
+    'zh-CN': { translation: mergeLocale(zhCN, zhCNLocal) },
+    en: { translation: mergeLocale(en, enLocal) },
+    ru: { translation: mergeLocale(ru, ruLocal) }
   },
   lng: getInitialLanguage(),
   fallbackLng: 'zh-CN',
