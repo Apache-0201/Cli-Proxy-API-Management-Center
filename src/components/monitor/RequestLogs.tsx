@@ -27,6 +27,7 @@ interface RequestLogsProps {
   apiFilter: string;
   apiKeyNameMap?: Record<string, string>;
   authIndexDisplayMap?: Record<string, string>;
+  authSourceDisplayMap?: Record<string, string>;
 }
 
 interface LogEntry {
@@ -59,6 +60,7 @@ export function RequestLogs({
   apiFilter,
   apiKeyNameMap = {},
   authIndexDisplayMap = {},
+  authSourceDisplayMap = {},
 }: RequestLogsProps) {
   const { t } = useTranslation();
   const [filterApi, setFilterApi] = useState('');
@@ -285,6 +287,20 @@ export function RequestLogs({
     [apiKeyNameMap]
   );
 
+  const formatSourceDisplay = useCallback(
+    (source: string, authIndex?: string) => {
+      const trimmedSource = source.trim();
+      if (trimmedSource && authSourceDisplayMap[trimmedSource]) {
+        return authSourceDisplayMap[trimmedSource];
+      }
+      if (authIndex && authIndexDisplayMap[authIndex]) {
+        return authIndexDisplayMap[authIndex];
+      }
+      return formatProviderDisplay(source, providerMap);
+    },
+    [authIndexDisplayMap, authSourceDisplayMap, providerMap]
+  );
+
   const goToPage = (nextPage: number) => {
     if (nextPage < 1) return;
     if (totalPages > 0 && nextPage > totalPages) return;
@@ -294,7 +310,7 @@ export function RequestLogs({
   const renderRow = (entry: LogEntry) => {
     const disabled = isModelDisabled(entry.source, entry.model);
     const authDisplayName = entry.authIndex || '-';
-    const channelDisplayName = authIndexDisplayMap[entry.authIndex] || entry.authIndex || '-';
+    const channelDisplayName = formatSourceDisplay(entry.source, entry.authIndex);
 
     const apiKeyName = apiKeyNameMap[entry.apiKey];
 
@@ -435,7 +451,7 @@ export function RequestLogs({
             <option value="">{t('monitor.logs.all_sources')}</option>
             {filterOptions.sources.map((source) => (
               <option key={source} value={source}>
-                {formatProviderDisplay(source, providerMap)}
+                {formatSourceDisplay(source)}
               </option>
             ))}
           </select>
