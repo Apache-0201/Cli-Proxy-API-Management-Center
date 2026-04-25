@@ -11,7 +11,6 @@ import {
   maskSecret,
   formatProviderDisplay,
   formatTimestamp,
-  getRateClassName,
   getProviderDisplayParts,
   buildMonitorTimeRangeParams,
   formatCompactTokenNumber,
@@ -45,12 +44,11 @@ interface LogEntry {
   cachedTokens: number;
   firstTokenLatencyMs: number;
   tokensPerSecond: number;
-  successRate: number;
-  recentRequests: { failed: boolean; timestamp: number }[];
   authIndex: string;
 }
 
 const ROW_HEIGHT = 40;
+const LATENCY_BAR_COUNT = 6;
 
 export function RequestLogs({
   refreshKey,
@@ -136,13 +134,8 @@ export function RequestLogs({
         inputTokens: item.input_tokens || 0,
         outputTokens: item.output_tokens || 0,
         cachedTokens: item.cached_tokens || 0,
-        firstTokenLatencyMs: item.total_duration_ms || 0,
+        firstTokenLatencyMs: item.first_token_latency_ms || 0,
         tokensPerSecond: item.tokens_per_second || 0,
-        successRate: item.success_rate || 0,
-        recentRequests: (item.recent_requests || []).map((req) => ({
-          failed: !!req.failed,
-          timestamp: req.timestamp ? new Date(req.timestamp).getTime() : 0,
-        })),
         authIndex: item.auth_index || '',
       };
     },
@@ -279,6 +272,56 @@ export function RequestLogs({
     return tps.toFixed(1);
   };
 
+  const formatCacheHitRate = (cached: number, input: number) => {
+    if (!input || input <= 0) return '-';
+    return `${((cached / input) * 100).toFixed(1)}%`;
+  };
+
+  const getLatencyLevel = (ms: number): 'unknown' | 'good' | 'warning' | 'danger' => {
+    if (!ms || ms <= 0) return 'unknown';
+    const seconds = ms / 1000;
+    if (seconds <= 10) return 'good';
+    if (seconds <= 30) return 'warning';
+    return 'danger';
+  };
+
+  const getLatencyFilledBars = (level: ReturnType<typeof getLatencyLevel>) => {
+    switch (level) {
+      case 'good':
+        return 2;
+      case 'warning':
+        return 4;
+      case 'danger':
+        return LATENCY_BAR_COUNT;
+      default:
+        return 0;
+    }
+  };
+
+  const renderFirstTokenLatency = (ms: number) => {
+    const level = getLatencyLevel(ms);
+    const filledBars = getLatencyFilledBars(level);
+    const value = formatDuration(ms);
+
+    return (
+      <div className={styles.latencySignal} title={ms > 0 ? `${ms} ms` : '-'}>
+        <div className={styles.latencyBars} aria-hidden="true">
+          {Array.from({ length: LATENCY_BAR_COUNT }, (_, index) => (
+            <span
+              key={index}
+              className={`${styles.latencyBar} ${
+                index < filledBars ? styles[`latency${level[0].toUpperCase()}${level.slice(1)}`] : ''
+              }`}
+            />
+          ))}
+        </div>
+        <span className={`${styles.latencyValue} ${level !== 'unknown' ? styles[`latency${level[0].toUpperCase()}${level.slice(1)}`] : ''}`}>
+          {value}
+        </span>
+      </div>
+    );
+  };
+
   const formatAPIKeyDisplay = useCallback(
     (apiKey: string) => {
       const name = apiKeyNameMap[apiKey];
@@ -336,30 +379,18 @@ export function RequestLogs({
             {entry.failed ? t('monitor.logs.failed') : t('monitor.logs.success')}
           </span>
         </td>
-        <td>
-          <div className={styles.statusBars}>
-            {entry.recentRequests.map((req, idx) => (
-              <div
-                key={idx}
-                className={`${styles.statusBar} ${req.failed ? styles.failure : styles.success}`}
-              />
-            ))}
-          </div>
-        </td>
-        <td className={getRateClassName(entry.successRate, styles)}>
-          {entry.successRate.toFixed(1)}%
-        </td>
+        <td>{renderFirstTokenLatency(entry.firstTokenLatencyMs)}</td>
         <td className={styles.tokenCell} title={formatNumber(entry.inputTokens)}>
           {formatCompactTokenNumber(entry.inputTokens)}
         </td>
         <td className={styles.tokenCell} title={formatNumber(entry.outputTokens)}>
           {formatCompactTokenNumber(entry.outputTokens)}
         </td>
-        <td className={styles.tokenCell} title={formatNumber(entry.cachedTokens)}>
-          {formatCompactTokenNumber(entry.cachedTokens)}
-        </td>
-        <td title={`${entry.firstTokenLatencyMs} ms`}>
-          {formatDuration(entry.firstTokenLatencyMs)}
+        <td
+          className={styles.tokenCell}
+          title={`${formatNumber(entry.cachedTokens)} / ${formatNumber(entry.inputTokens)}`}
+        >
+          {formatCompactTokenNumber(entry.cachedTokens)} ({formatCacheHitRate(entry.cachedTokens, entry.inputTokens)})
         </td>
         <td>{formatTokPerSec(entry.tokensPerSecond)}</td>
         <td>{formatTimestamp(entry.timestamp)}</td>
@@ -513,12 +544,10 @@ export function RequestLogs({
                       <th>{t('monitor.logs.header_model')}</th>
                       <th>{t('monitor.logs.header_source')}</th>
                       <th>{t('monitor.logs.header_status')}</th>
-                      <th>{t('monitor.logs.header_recent')}</th>
-                      <th>{t('monitor.logs.header_rate')}</th>
+                      <th>{t('monitor.logs.header_first_token_latency')}</th>
                       <th>{t('monitor.logs.header_input')}</th>
                       <th>{t('monitor.logs.header_output')}</th>
                       <th>{t('monitor.logs.header_cache')}</th>
-                      <th>{t('monitor.logs.header_total_duration')}</th>
                       <th>{t('monitor.logs.header_response_speed')}</th>
                       <th>{t('monitor.logs.header_time')}</th>
                       <th>{t('monitor.logs.header_actions')}</th>

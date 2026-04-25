@@ -519,7 +519,8 @@ export function KeyTokenStats({
     if (!isAccountBind) return;
     setSavingKey(apiKey);
     try {
-      const latestYaml = await configFileApi.fetchConfigYaml();
+      const snapshot = await configFileApi.fetchConfigYamlSnapshot();
+      const latestYaml = snapshot.content;
       const nextYaml = updateApiKeyAuthBindingInYaml(
         latestYaml,
         apiKey,
@@ -528,7 +529,7 @@ export function KeyTokenStats({
       if (nextYaml === latestYaml) {
         throw new Error(t('monitor.key_stats.binding_no_change'));
       }
-      await configFileApi.saveConfigYaml(nextYaml);
+      await configFileApi.saveConfigYaml(nextYaml, snapshot.hash);
       showNotification(t('monitor.key_stats.binding_saved'), 'success');
       await onConfigChanged();
     } catch (err) {

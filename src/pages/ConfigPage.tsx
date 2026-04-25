@@ -60,6 +60,8 @@ export function ConfigPage() {
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [serverYaml, setServerYaml] = useState('');
   const [mergedYaml, setMergedYaml] = useState('');
+  const [configHash, setConfigHash] = useState('');
+  const [mergedBaseHash, setMergedBaseHash] = useState('');
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,13 +83,15 @@ export function ConfigPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await configFileApi.fetchConfigYaml();
-      setContent(data);
+      const snapshot = await configFileApi.fetchConfigYamlSnapshot();
+      setContent(snapshot.content);
       setDirty(false);
       setDiffModalOpen(false);
-      setServerYaml(data);
-      setMergedYaml(data);
-      loadVisualValuesFromYaml(data);
+      setServerYaml(snapshot.content);
+      setMergedYaml(snapshot.content);
+      setConfigHash(snapshot.hash);
+      setMergedBaseHash('');
+      loadVisualValuesFromYaml(snapshot.content);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : t('notification.refresh_failed');
       setError(message);
@@ -118,14 +122,16 @@ export function ConfigPage() {
       const nextCommercialMode = readCommercialModeFromYaml(mergedYaml);
       const commercialModeChanged = previousCommercialMode !== nextCommercialMode;
 
-      await configFileApi.saveConfigYaml(mergedYaml);
-      const latestContent = await configFileApi.fetchConfigYaml();
+      await configFileApi.saveConfigYaml(mergedYaml, mergedBaseHash || configHash);
+      const latestSnapshot = await configFileApi.fetchConfigYamlSnapshot();
       setDirty(false);
       setDiffModalOpen(false);
-      setContent(latestContent);
-      setServerYaml(latestContent);
-      setMergedYaml(latestContent);
-      loadVisualValuesFromYaml(latestContent);
+      setContent(latestSnapshot.content);
+      setServerYaml(latestSnapshot.content);
+      setMergedYaml(latestSnapshot.content);
+      setConfigHash(latestSnapshot.hash);
+      setMergedBaseHash('');
+      loadVisualValuesFromYaml(latestSnapshot.content);
       showNotification(t('config_management.save_success'), 'success');
       if (commercialModeChanged) {
         showNotification(t('notification.commercial_mode_restart_required'), 'warning');
@@ -146,7 +152,9 @@ export function ConfigPage() {
 
     setSaving(true);
     try {
-      const latestServerYaml = await configFileApi.fetchConfigYaml();
+      const baseHash = configHash;
+      const latestSnapshot = await configFileApi.fetchConfigYamlSnapshot();
+      const latestServerYaml = latestSnapshot.content;
 
       if (activeTab !== 'source') {
         const latestDocument = parseDocument(latestServerYaml);
@@ -181,6 +189,8 @@ export function ConfigPage() {
         setContent(latestServerYaml);
         setServerYaml(latestServerYaml);
         setMergedYaml(nextMergedYaml);
+        setConfigHash(latestSnapshot.hash);
+        setMergedBaseHash('');
         loadVisualValuesFromYaml(latestServerYaml);
         showNotification(t('config_management.diff.no_changes'), 'info');
         return;
@@ -188,6 +198,7 @@ export function ConfigPage() {
 
       setServerYaml(latestServerYaml);
       setMergedYaml(nextMergedYaml);
+      setMergedBaseHash(baseHash);
       setDiffModalOpen(true);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '';

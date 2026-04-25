@@ -347,6 +347,25 @@
   }
 }
 
+.monitorInsightRow {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr);
+  align-items: stretch;
+
+  > * {
+    min-width: 0;
+  }
+
+  @include tablet {
+    grid-template-columns: 1fr;
+  }
+
+  @include mobile {
+    gap: 16px;
+  }
+}
+
 // 统计表格网格
 .statsGrid {
   display: grid;
@@ -644,7 +663,7 @@
 // 虚拟滚动表格固定列宽
 .virtualTable {
   table-layout: fixed;
-  min-width: 1390px;
+  min-width: 1320px;
 
   th,
   td {
@@ -661,66 +680,56 @@
   // API
   th:nth-child(2),
   td:nth-child(2) {
-    width: 110px;
-  }
-  // 请求类型
-  th:nth-child(3),
-  td:nth-child(3) {
-    width: 65px;
+    width: 120px;
   }
   // 模型
-  th:nth-child(4),
-  td:nth-child(4) {
-    width: 160px;
+  th:nth-child(3),
+  td:nth-child(3) {
+    width: 150px;
   }
   // 请求渠道
-  th:nth-child(5),
-  td:nth-child(5) {
+  th:nth-child(4),
+  td:nth-child(4) {
     width: 140px;
   }
   // 状态
+  th:nth-child(5),
+  td:nth-child(5) {
+    width: 72px;
+  }
+  // 首字耗时
   th:nth-child(6),
   td:nth-child(6) {
-    width: 60px;
-  }
-  // 最近请求状态
-  th:nth-child(7),
-  td:nth-child(7) {
-    width: 100px;
-  }
-  // 成功率
-  th:nth-child(8),
-  td:nth-child(8) {
-    width: 70px;
-  }
-  // 请求数
-  th:nth-child(9),
-  td:nth-child(9) {
-    width: 70px;
+    width: 132px;
   }
   // 输入
-  th:nth-child(10),
-  td:nth-child(10) {
+  th:nth-child(7),
+  td:nth-child(7) {
     width: 88px;
   }
   // 输出
-  th:nth-child(11),
-  td:nth-child(11) {
+  th:nth-child(8),
+  td:nth-child(8) {
     width: 88px;
   }
   // 缓存
-  th:nth-child(12),
-  td:nth-child(12) {
-    width: 88px;
+  th:nth-child(9),
+  td:nth-child(9) {
+    width: 128px;
+  }
+  // tok/s
+  th:nth-child(10),
+  td:nth-child(10) {
+    width: 74px;
   }
   // 时间
-  th:nth-child(13),
-  td:nth-child(13) {
+  th:nth-child(11),
+  td:nth-child(11) {
     width: 150px;
   }
   // 操作
-  th:nth-child(14),
-  td:nth-child(14) {
+  th:nth-child(12),
+  td:nth-child(12) {
     width: 72px;
   }
 }
@@ -835,6 +844,70 @@
   &.failure {
     background: var(--danger-color, #ef4444);
   }
+}
+
+.latencySignal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.latencyBars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 20px;
+}
+
+.latencyBar {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--border-color);
+  opacity: 0.45;
+
+  &:nth-child(1),
+  &:nth-child(2) {
+    height: 10px;
+  }
+
+  &:nth-child(3),
+  &:nth-child(4) {
+    height: 14px;
+  }
+}
+
+.latencyValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.latencyGood {
+  color: var(--success-color, #22c55e);
+  opacity: 1;
+}
+
+.latencyWarning {
+  color: var(--warning-color, #f59e0b);
+  opacity: 1;
+}
+
+.latencyDanger {
+  color: var(--danger-color, #ef4444);
+  opacity: 1;
+}
+
+.latencyBar.latencyGood {
+  background: var(--success-color, #22c55e);
+}
+
+.latencyBar.latencyWarning {
+  background: var(--warning-color, #f59e0b);
+}
+
+.latencyBar.latencyDanger {
+  background: var(--danger-color, #ef4444);
 }
 
 // 状态标签
