@@ -153,8 +153,10 @@
     "logs": {
       "title": "请求日志",
       "total_count": "共 {{count}} 条",
+      "total_count_limited": "最多显示 {{count}} 条",
       "sort_hint": "自动按时间倒序",
       "scroll_hint": "滚动浏览全部数据",
+      "limited_hint": "已限制为最近 {{limit}} 条",
       "virtual_scroll_info": "当前显示 {{visible}} 行，共 {{total}} 条记录",
       "all_apis": "全部请求 API",
       "all_models": "全部请求模型",
@@ -188,6 +190,7 @@
       "header_time": "时间",
       "header_actions": "操作",
       "showing": "显示 {{start}}-{{end}} 条，共 {{total}} 条",
+      "showing_limited": "显示 {{start}}-{{end}} 条，最多 {{limit}} 条",
       "page_info": "第 {{current}}/{{total}} 页",
       "first_page": "首页",
       "prev_page": "上一页",

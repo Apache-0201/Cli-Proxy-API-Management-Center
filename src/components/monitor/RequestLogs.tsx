@@ -97,6 +97,8 @@ export function RequestLogs({
   const activePage = isSyncedTimeCurrent ? page : 1;
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const [totalLimited, setTotalLimited] = useState(false);
+  const [totalLimit, setTotalLimit] = useState(0);
   const [filterOptions, setFilterOptions] = useState<{
     apis: string[];
     models: string[];
@@ -179,6 +181,8 @@ export function RequestLogs({
       setLogEntries(items);
       setTotal(response.total || 0);
       setTotalPages(response.total_pages || 0);
+      setTotalLimited(Boolean(response.total_limited));
+      setTotalLimit(response.total_limit || 0);
       setFilterOptions((prev) => ({
         apis: filterApi ? prev.apis : response.filters?.apis || [],
         models: filterModel ? prev.models : response.filters?.models || [],
@@ -198,6 +202,8 @@ export function RequestLogs({
       setLogEntries([]);
       setTotal(0);
       setTotalPages(0);
+      setTotalLimited(false);
+      setTotalLimit(0);
     } finally {
       setLogLoading(false);
     }
@@ -411,6 +417,7 @@ export function RequestLogs({
 
   const pageStart = total === 0 ? 0 : (activePage - 1) * pageSize + 1;
   const pageEnd = total === 0 ? 0 : Math.min(activePage * pageSize, total);
+  const displayLimit = totalLimit || total;
 
   return (
     <>
@@ -419,10 +426,19 @@ export function RequestLogs({
         subtitle={
           <span>
             {formatTimeRangeCaption(timeRange, customRange, t)} ·{' '}
-            {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total })}
+            {totalLimited
+              ? t('monitor.logs.showing_limited', {
+                  start: pageStart,
+                  end: pageEnd,
+                  limit: displayLimit,
+                })
+              : t('monitor.logs.showing', { start: pageStart, end: pageEnd, total })}
             <span style={{ color: 'var(--text-tertiary)' }}>
               {' '}
-              · {t('monitor.logs.scroll_hint')}
+              ·{' '}
+              {totalLimited
+                ? t('monitor.logs.limited_hint', { limit: displayLimit })
+                : t('monitor.logs.scroll_hint')}
             </span>
           </span>
         }
@@ -645,7 +661,9 @@ export function RequestLogs({
               marginTop: 8,
             }}
           >
-            {t('monitor.logs.total_count', { count: total })}
+            {totalLimited
+              ? t('monitor.logs.total_count_limited', { count: displayLimit })
+              : t('monitor.logs.total_count', { count: total })}
           </div>
         )}
       </Card>

@@ -153,8 +153,10 @@
     "logs": {
       "title": "Request Logs",
       "total_count": "{{count}} records",
+      "total_count_limited": "Showing latest {{count}} records",
       "sort_hint": "Auto sorted by time desc",
       "scroll_hint": "Scroll to browse all data",
+      "limited_hint": "Limited to latest {{limit}} records",
       "virtual_scroll_info": "Showing {{visible}} rows, {{total}} records total",
       "all_apis": "All APIs",
       "all_models": "All Models",
@@ -188,6 +190,7 @@
       "header_time": "Time",
       "header_actions": "Actions",
       "showing": "Showing {{start}}-{{end}} of {{total}}",
+      "showing_limited": "Showing {{start}}-{{end}} of latest {{limit}}",
       "page_info": "Page {{current}}/{{total}}",
       "first_page": "First",
       "prev_page": "Prev",

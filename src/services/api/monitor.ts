@@ -62,6 +62,8 @@ export interface MonitorRequestLogsResponse {
   page_size: number;
   total: number;
   total_pages: number;
+  total_limited?: boolean;
+  total_limit?: number;
   has_prev: boolean;
   has_next: boolean;
   filters?: MonitorFilterOptions;
@@ -316,7 +318,10 @@ export const monitorApi = {
     }),
 
   getHourlyPerformance: (
-    params: MonitorTimeRangeQuery & { hours?: 6 | 12 | 24 | 168; granularity?: 'hour' | 'minute' } = {}
+    params: MonitorTimeRangeQuery & {
+      hours?: 6 | 12 | 24 | 168;
+      granularity?: 'hour' | 'minute';
+    } = {}
   ) =>
     apiClient.get<MonitorHourlyPerformanceData>('/custom/monitor/hourly-performance', {
       params,
