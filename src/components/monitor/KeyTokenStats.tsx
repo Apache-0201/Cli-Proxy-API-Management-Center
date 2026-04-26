@@ -103,7 +103,7 @@ const OTHER_COLOR = 'rgba(148, 163, 184, 0.42)';
 const EMPTY_COLOR = 'rgba(148, 163, 184, 0.18)';
 const DONUT_TOP_LIMIT = 8;
 const HOURLY_REFRESH_MS = 60 * 60 * 1000;
-const KEY_STATS_TABLE_ROW_HEIGHT = 64;
+const KEY_STATS_TABLE_ROW_HEIGHT = 40;
 const KEY_STATS_RANKING_ROW_HEIGHT = 40;
 
 function calcShare(part: number, total: number): number {
@@ -954,6 +954,7 @@ export function KeyTokenStats({
                             placeholder={item.bindingLabel}
                             disabled={!isAccountBind || savingKey === item.api_key}
                             ariaLabel={t('monitor.key_stats.header_binding')}
+                            className={styles.keyBindingSelect}
                           />
                         </div>
                       </div>

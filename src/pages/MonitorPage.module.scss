@@ -1259,9 +1259,10 @@
 .keyStatsGridCell {
   min-width: 0;
   height: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 10px 12px;
+  padding: 5px 12px;
   border-bottom: 1px solid var(--border-color);
   color: inherit;
   overflow: hidden;
@@ -1294,8 +1295,22 @@
 .keyBindingCell {
   width: 100%;
   min-width: 220px;
+  height: 100%;
   display: flex;
   align-items: center;
+}
+
+.keyBindingSelect {
+  height: 30px;
+
+  > button {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: $radius-sm;
+    box-shadow: none;
+    font-size: 12px;
+    line-height: 1.2;
+  }
 }
 
 .sortHeaderBtn {
@@ -1421,16 +1436,21 @@
 // 渠道名称显示
 .channelName {
   min-width: 0;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: inherit;
+  vertical-align: middle;
 }
 
 .channelSecret {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 0.9em;
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: middle;
 }
 
 // 已禁用模型行
