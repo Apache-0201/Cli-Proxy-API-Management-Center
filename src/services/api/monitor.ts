@@ -10,6 +10,7 @@ export interface MonitorTimeRangeQuery {
   time_range?: string;
   start_time?: string;
   end_time?: string;
+  api_key?: string;
   api_filter?: string;
 }
 
