@@ -430,7 +430,6 @@ export function MainLayout() {
     { path: '/auth-files', label: t('nav.auth_files'), icon: sidebarIcons.authFiles },
     { path: '/oauth', label: t('nav.oauth', { defaultValue: 'OAuth' }), icon: sidebarIcons.oauth },
     { path: '/monitor', label: t('nav.monitor'), icon: sidebarIcons.monitor },
-    { path: '/user/monitor', label: t('nav.user_monitor', { defaultValue: '用户门户' }), icon: sidebarIcons.monitor },
   ];
   const navOrder = navItems.map((item) => item.path);
   const getRouteOrder = (pathname: string) => {

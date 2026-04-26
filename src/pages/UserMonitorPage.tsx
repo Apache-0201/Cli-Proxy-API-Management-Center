@@ -30,14 +30,13 @@ import {
   IconTrendingUp,
 } from '@/components/ui/icons';
 import {
-  configFileApi,
-  monitorApi,
   type MonitorDailyTrendItem,
+  type MonitorHourlyTokensData,
   type MonitorKpiData,
   type MonitorRequestLogItem,
+  publicMonitorApi,
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
-import { buildApiKeyConfigMap, type ApiKeyConfigInfo } from '@/hooks/useVisualConfig';
 import { formatCompactTokenNumber } from '@/utils/monitor';
 import styles from './UserMonitorPage.module.scss';
 
@@ -240,7 +239,9 @@ function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output'>): number 
   return point.input + point.output;
 }
 
-function cachedOverlayRange(point: Pick<ChartPoint, 'input' | 'output' | 'cached'>): [number, number] {
+function cachedOverlayRange(
+  point: Pick<ChartPoint, 'input' | 'output' | 'cached'>
+): [number, number] {
   const total = visibleTokenTotal(point);
   const cappedCached = Math.min(point.cached, total);
   return [total - cappedCached, total];
@@ -273,7 +274,7 @@ function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): Ch
   return points;
 }
 
-function makeHourlyPoints(hoursData: Awaited<ReturnType<typeof monitorApi.getHourlyTokens>>, includeDate: boolean): ChartPoint[] {
+function makeHourlyPoints(hoursData: MonitorHourlyTokensData, includeDate: boolean): ChartPoint[] {
   return (hoursData.hours || []).map((hour, index) => ({
     key: hour,
     label: formatHourLabel(hour, includeDate),
@@ -313,7 +314,6 @@ export function UserMonitorPage() {
 
   const [inputKey, setInputKey] = useState('');
   const [boundKey, setBoundKey] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
-  const [apiKeyConfigMap, setApiKeyConfigMap] = useState<Record<string, ApiKeyConfigInfo>>({});
   const [portalError, setPortalError] = useState('');
   const [bindingLoading, setBindingLoading] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
@@ -335,37 +335,7 @@ export function UserMonitorPage() {
   const [logTotalPages, setLogTotalPages] = useState(0);
   const [logKpi, setLogKpi] = useState<MonitorKpiData>(EMPTY_KPI);
 
-  const boundKeyInfo = boundKey ? apiKeyConfigMap[boundKey] : undefined;
-  const currentKeyLabel = boundKeyInfo?.name
-    ? `${boundKeyInfo.name} (${maskPortalKey(boundKey)})`
-    : maskPortalKey(boundKey);
-
-  const loadApiKeyConfig = useCallback(async () => {
-    const yaml = await configFileApi.fetchConfigYaml();
-    const map = buildApiKeyConfigMap(yaml);
-    setApiKeyConfigMap(map);
-    return map;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadApiKeyConfig()
-      .then((map) => {
-        if (cancelled || !boundKey) return;
-        if (!map[boundKey]) {
-          localStorage.removeItem(STORAGE_KEY);
-          setBoundKey('');
-          setPortalError('当前绑定 key 不存在或已被移除，请重新绑定。');
-        }
-      })
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : '读取配置失败';
-        if (!cancelled) setPortalError(message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [boundKey, loadApiKeyConfig]);
+  const currentKeyLabel = maskPortalKey(boundKey);
 
   const resetData = useCallback(() => {
     setSummaryCards([]);
@@ -375,6 +345,12 @@ export function UserMonitorPage() {
     setLogTotalPages(0);
     setLogKpi(EMPTY_KPI);
   }, []);
+
+  const clearInvalidBoundKey = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setBoundKey('');
+    resetData();
+  }, [resetData]);
 
   const handleBind = async () => {
     const nextKey = inputKey.trim();
@@ -386,18 +362,23 @@ export function UserMonitorPage() {
     setBindingLoading(true);
     setPortalError('');
     try {
-      const map = await loadApiKeyConfig();
-      if (!map[nextKey]) {
-        setPortalError('key 不存在，请确认输入的是已分配 key。');
-        return;
-      }
+      await publicMonitorApi.getKpi({
+        ...toMonitorWindowParams(getRangeWindow(1)),
+        api_key: nextKey,
+      });
       localStorage.setItem(STORAGE_KEY, nextKey);
       setBoundKey(nextKey);
       setInputKey('');
       setRefreshSeed((value) => value + 1);
       showNotification('key 绑定成功，数据已刷新。', 'success');
     } catch (err) {
-      const message = err instanceof Error ? err.message : '绑定失败';
+      const status = (err as { status?: number }).status;
+      const message =
+        status === 404
+          ? 'key 不存在，请确认输入的是已分配 key。'
+          : err instanceof Error
+            ? err.message
+            : '绑定失败';
       setPortalError(message);
       showNotification(`绑定失败：${message}`, 'error');
     } finally {
@@ -436,10 +417,10 @@ export function UserMonitorPage() {
     const year = getYearWindow();
 
     Promise.all([
-      monitorApi.getKpi({ ...toMonitorWindowParams(today), api_key: boundKey }),
-      monitorApi.getKpi({ ...toMonitorWindowParams(sevenDays), api_key: boundKey }),
-      monitorApi.getKpi({ ...toMonitorWindowParams(thirtyDays), api_key: boundKey }),
-      monitorApi.getKpi({ ...toMonitorWindowParams(year), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(today), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(sevenDays), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(thirtyDays), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(year), api_key: boundKey }),
     ])
       .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi]) => {
         if (cancelled) return;
@@ -476,7 +457,14 @@ export function UserMonitorPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : '汇总数据加载失败';
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '汇总数据加载失败';
+        if (status === 404) clearInvalidBoundKey();
         setPortalError(message);
         setSummaryCards([]);
       })
@@ -487,7 +475,7 @@ export function UserMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [boundKey, refreshSeed, resetData]);
+  }, [boundKey, clearInvalidBoundKey, refreshSeed, resetData]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -501,7 +489,7 @@ export function UserMonitorPage() {
     const loadChart = async () => {
       const activeChartWindow = getRangeWindow(chartRange);
       if (chartMode === 'daily' || chartRange === 30) {
-        const response = await monitorApi.getDailyTrend({
+        const response = await publicMonitorApi.getDailyTrend({
           ...toMonitorWindowParams(activeChartWindow),
           api_key: boundKey,
         });
@@ -510,7 +498,7 @@ export function UserMonitorPage() {
 
       const intradayWindow = intradayDate ? getDateWindow(intradayDate) : activeChartWindow;
       const hours = chartRange === 7 && !intradayDate ? 168 : 24;
-      const response = await monitorApi.getHourlyTokens({
+      const response = await publicMonitorApi.getHourlyTokens({
         ...toMonitorWindowParams(intradayWindow),
         hours,
         api_key: boundKey,
@@ -524,7 +512,14 @@ export function UserMonitorPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : '历史消耗加载失败';
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '历史消耗加载失败';
+        if (status === 404) clearInvalidBoundKey();
         setPortalError(message);
         setChartPoints([]);
       })
@@ -535,7 +530,7 @@ export function UserMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [boundKey, chartMode, chartRange, intradayDate, refreshSeed]);
+  }, [boundKey, chartMode, chartRange, clearInvalidBoundKey, intradayDate, refreshSeed]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -551,13 +546,13 @@ export function UserMonitorPage() {
     const activeLogWindow = getRangeWindow(logRange);
 
     Promise.all([
-      monitorApi.getRequestLogs({
+      publicMonitorApi.getRequestLogs({
         ...toMonitorWindowParams(activeLogWindow),
         api_key: boundKey,
         page: logPage,
         page_size: LOG_PAGE_SIZE,
       }),
-      monitorApi.getKpi({ ...toMonitorWindowParams(activeLogWindow), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(activeLogWindow), api_key: boundKey }),
     ])
       .then(([logsResp, kpiResp]) => {
         if (cancelled) return;
@@ -568,7 +563,14 @@ export function UserMonitorPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : '请求日志加载失败';
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '请求日志加载失败';
+        if (status === 404) clearInvalidBoundKey();
         setPortalError(message);
         setLogRows([]);
         setLogTotal(0);
@@ -582,7 +584,7 @@ export function UserMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [boundKey, logPage, logRange, refreshSeed]);
+  }, [boundKey, clearInvalidBoundKey, logPage, logRange, refreshSeed]);
 
   const chartData = useMemo<ChartData<'bar' | 'line', TokenChartDatum[], string>>(
     () => ({
@@ -720,9 +722,11 @@ export function UserMonitorPage() {
           },
           ticks: {
             color: isDark ? '#a7b1c2' : '#667085',
-            maxRotation: chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 48 : 0,
+            maxRotation:
+              chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 48 : 0,
             autoSkip: true,
-            maxTicksLimit: chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 12 : 16,
+            maxTicksLimit:
+              chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 12 : 16,
           },
         },
         y: {
@@ -839,12 +843,39 @@ export function UserMonitorPage() {
       {portalError && <div className={styles.errorBox}>{portalError}</div>}
 
       <section className={styles.summaryGrid}>
-        {(summaryCards.length > 0 ? summaryCards : [
-          { id: 'today', title: '今日消耗', accent: 'blue' as const, value: 0, label: formatDateRange(getRangeWindow(1)) },
-          { id: 'seven', title: '近 7 天消耗', accent: 'green' as const, value: 0, label: formatDateRange(getRangeWindow(7)) },
-          { id: 'thirty', title: '近 30 天消耗', accent: 'orange' as const, value: 0, label: formatDateRange(getRangeWindow(30)) },
-          { id: 'year', title: '累计消耗（近一年）', accent: 'slate' as const, value: 0, label: formatFullDateRange(getYearWindow()) },
-        ]).map((card) => (
+        {(summaryCards.length > 0
+          ? summaryCards
+          : [
+              {
+                id: 'today',
+                title: '今日消耗',
+                accent: 'blue' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(1)),
+              },
+              {
+                id: 'seven',
+                title: '近 7 天消耗',
+                accent: 'green' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(7)),
+              },
+              {
+                id: 'thirty',
+                title: '近 30 天消耗',
+                accent: 'orange' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(30)),
+              },
+              {
+                id: 'year',
+                title: '累计消耗（近一年）',
+                accent: 'slate' as const,
+                value: 0,
+                label: formatFullDateRange(getYearWindow()),
+              },
+            ]
+        ).map((card) => (
           <article
             className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
             key={card.id}
@@ -908,8 +939,11 @@ export function UserMonitorPage() {
         <div className={styles.chartWrap}>
           {chartLoading ? (
             <div className={styles.emptyState}>加载中...</div>
-          ) : chartPoints.length === 0 || chartPoints.every((point) => visibleTokenTotal(point) === 0) ? (
-            <div className={styles.emptyState}>{boundKey ? '暂无消耗数据' : '请先绑定 API key'}</div>
+          ) : chartPoints.length === 0 ||
+            chartPoints.every((point) => visibleTokenTotal(point) === 0) ? (
+            <div className={styles.emptyState}>
+              {boundKey ? '暂无消耗数据' : '请先绑定 API key'}
+            </div>
           ) : (
             <Chart type="bar" data={chartData} options={chartOptions} />
           )}
@@ -979,7 +1013,9 @@ export function UserMonitorPage() {
                     <td>{formatDateTime(row.timestamp)}</td>
                     <td title={row.model}>{row.model}</td>
                     <td>
-                      <span className={`${styles.statusPill} ${row.failed ? styles.failed : styles.success}`}>
+                      <span
+                        className={`${styles.statusPill} ${row.failed ? styles.failed : styles.success}`}
+                      >
                         {row.failed ? '失败' : '成功'}
                       </span>
                     </td>
@@ -1000,7 +1036,11 @@ export function UserMonitorPage() {
             <button type="button" disabled={logPage <= 1} onClick={() => setLogPage(1)}>
               首页
             </button>
-            <button type="button" disabled={logPage <= 1} onClick={() => setLogPage((value) => Math.max(1, value - 1))}>
+            <button
+              type="button"
+              disabled={logPage <= 1}
+              onClick={() => setLogPage((value) => Math.max(1, value - 1))}
+            >
               上一页
             </button>
             {pageNumbers[0] > 1 && <span>...</span>}
@@ -1022,7 +1062,11 @@ export function UserMonitorPage() {
             >
               下一页
             </button>
-            <button type="button" disabled={logPage >= logTotalPages} onClick={() => setLogPage(logTotalPages)}>
+            <button
+              type="button"
+              disabled={logPage >= logTotalPages}
+              onClick={() => setLogPage(logTotalPages)}
+            >
               末页
             </button>
             <span className={styles.pageMeta}>

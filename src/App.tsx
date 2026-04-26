@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet, RouterProvider, createHashRouter } from 'react-router-dom';
 import { LoginPage } from '@/pages/LoginPage';
+import { UserMonitorPage } from '@/pages/UserMonitorPage';
 import { NotificationContainer } from '@/components/common/NotificationContainer';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -17,11 +18,20 @@ function RootShell() {
   );
 }
 
+function UserMonitorShell() {
+  return (
+    <main className="main-content">
+      <UserMonitorPage />
+    </main>
+  );
+}
+
 const router = createHashRouter([
   {
     element: <RootShell />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/user/monitor', element: <UserMonitorShell /> },
       {
         path: '/*',
         element: (
