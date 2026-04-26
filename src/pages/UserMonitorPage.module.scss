@@ -425,9 +425,14 @@
 }
 
 .tableScroller {
+  position: relative;
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+
+  &.loading {
+    cursor: progress;
+  }
 }
 
 .logTable {
@@ -467,6 +472,20 @@
   height: 140px;
   color: var(--text-tertiary) !important;
   text-align: center !important;
+}
+
+.tableLoadingOverlay {
+  position: absolute;
+  inset: 40px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 780px;
+  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .statusPill {

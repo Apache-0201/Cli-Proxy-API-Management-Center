@@ -774,6 +774,9 @@ export function UserMonitorPage() {
 
   const canUseIntraday = chartRange !== 30;
   const busy = bindingLoading || summaryLoading || chartLoading || logsLoading;
+  const showLogLoadingRow = logsLoading && logRows.length === 0;
+  const showLogEmptyRow = !logsLoading && logRows.length === 0;
+  const showLogLoadingOverlay = logsLoading && logRows.length > 0;
 
   return (
     <div className={styles.page}>
@@ -941,7 +944,10 @@ export function UserMonitorPage() {
           </div>
         </div>
 
-        <div className={styles.tableScroller}>
+        <div
+          className={`${styles.tableScroller} ${showLogLoadingOverlay ? styles.loading : ''}`}
+          aria-busy={logsLoading}
+        >
           <table className={styles.logTable}>
             <thead>
               <tr>
@@ -955,13 +961,13 @@ export function UserMonitorPage() {
               </tr>
             </thead>
             <tbody>
-              {logsLoading ? (
+              {showLogLoadingRow ? (
                 <tr>
                   <td colSpan={7} className={styles.tableEmpty}>
                     加载中...
                   </td>
                 </tr>
-              ) : logRows.length === 0 ? (
+              ) : showLogEmptyRow ? (
                 <tr>
                   <td colSpan={7} className={styles.tableEmpty}>
                     {boundKey ? '暂无请求日志' : '请先绑定 API key'}
@@ -986,6 +992,7 @@ export function UserMonitorPage() {
               )}
             </tbody>
           </table>
+          {showLogLoadingOverlay && <div className={styles.tableLoadingOverlay}>加载中...</div>}
         </div>
 
         {logTotalPages > 0 && (
