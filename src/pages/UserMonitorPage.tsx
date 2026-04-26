@@ -241,8 +241,9 @@ function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output'>): number 
 }
 
 function cachedOverlayRange(point: Pick<ChartPoint, 'input' | 'output' | 'cached'>): [number, number] {
-  const cappedCached = Math.min(point.cached, point.output);
-  return [point.input + point.output - cappedCached, point.input + point.output];
+  const total = visibleTokenTotal(point);
+  const cappedCached = Math.min(point.cached, total);
+  return [total - cappedCached, total];
 }
 
 function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): ChartPoint[] {
@@ -611,6 +612,8 @@ export function UserMonitorPage() {
           borderColor: '#1d7af3',
           borderWidth: 0,
           borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
           stack: 'tokens',
           yAxisID: 'y',
           order: 3,
@@ -623,6 +626,8 @@ export function UserMonitorPage() {
           borderColor: '#18a765',
           borderWidth: 0,
           borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
           stack: 'tokens',
           yAxisID: 'y',
           order: 3,
@@ -635,6 +640,8 @@ export function UserMonitorPage() {
           borderColor: '#ff832b',
           borderWidth: 0,
           borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
           borderSkipped: false,
           grouped: false,
           yAxisID: 'y',
