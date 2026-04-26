@@ -1,13 +1,10 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Chart } from 'react-chartjs-2';
-import type { TimeRange } from '@/pages/MonitorPage';
 import { monitorApi, type MonitorHourlyTokensData } from '@/services/api/monitor';
-import { buildMonitorTimeRangeParams } from '@/utils/monitor';
 import styles from '@/pages/MonitorPage.module.scss';
 
 interface HourlyTokenChartProps {
-  timeRange: TimeRange;
   apiFilter: string;
   isDark: boolean;
 }
@@ -23,7 +20,7 @@ const EMPTY_DATA: MonitorHourlyTokensData = {
   cached_tokens: [],
 };
 
-export function HourlyTokenChart({ timeRange, apiFilter, isDark }: HourlyTokenChartProps) {
+export function HourlyTokenChart({ apiFilter, isDark }: HourlyTokenChartProps) {
   const { t } = useTranslation();
   const [hourRange, setHourRange] = useState<HourRange>(12);
   const [loading, setLoading] = useState(true);
@@ -35,7 +32,6 @@ export function HourlyTokenChart({ timeRange, apiFilter, isDark }: HourlyTokenCh
 
     const params = {
       hours: hourRange,
-      ...buildMonitorTimeRangeParams(timeRange),
       ...(apiFilter ? { api_filter: apiFilter } : {}),
     };
 
@@ -53,7 +49,7 @@ export function HourlyTokenChart({ timeRange, apiFilter, isDark }: HourlyTokenCh
     });
 
     return () => { cancelled = true; };
-  }, [timeRange, apiFilter, hourRange]);
+  }, [apiFilter, hourRange]);
 
   // 获取时间范围标签
   const hourRangeLabel = useMemo(() => {

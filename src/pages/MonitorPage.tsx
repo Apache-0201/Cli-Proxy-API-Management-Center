@@ -372,9 +372,9 @@ export function MonitorPage() {
       />
 
       {/* 小时级图表 */}
-      <HourlyPerformanceChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
+      <HourlyPerformanceChart apiFilter={apiFilter} isDark={isDark} />
 
-      <HourlyTokenChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
+      <HourlyTokenChart apiFilter={apiFilter} isDark={isDark} />
 
       <ServiceHealthCard />
 

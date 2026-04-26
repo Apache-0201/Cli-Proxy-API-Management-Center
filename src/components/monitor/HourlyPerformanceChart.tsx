@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Chart } from 'react-chartjs-2';
-import type { TimeRange } from '@/pages/MonitorPage';
 import { monitorApi, type MonitorHourlyPerformanceData } from '@/services/api/monitor';
-import { buildMonitorTimeRangeParams } from '@/utils/monitor';
 import styles from '@/pages/MonitorPage.module.scss';
 
 interface HourlyPerformanceChartProps {
-  timeRange: TimeRange;
   apiFilter: string;
   isDark: boolean;
 }
@@ -22,7 +19,7 @@ const EMPTY_DATA: MonitorHourlyPerformanceData = {
   granularity: 'hour',
 };
 
-export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyPerformanceChartProps) {
+export function HourlyPerformanceChart({ apiFilter, isDark }: HourlyPerformanceChartProps) {
   const { t } = useTranslation();
   const [hourRange, setHourRange] = useState<HourRange>(12);
   const [granularity, setGranularity] = useState<PerformanceGranularity>('hour');
@@ -37,7 +34,6 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
     const params = {
       hours: hourRange,
       granularity: minuteGranularityDisabled ? 'hour' : granularity,
-      ...buildMonitorTimeRangeParams(timeRange),
       ...(apiFilter ? { api_filter: apiFilter } : {}),
     };
 
@@ -55,7 +51,7 @@ export function HourlyPerformanceChart({ timeRange, apiFilter, isDark }: HourlyP
     });
 
     return () => { cancelled = true; };
-  }, [timeRange, apiFilter, hourRange, granularity, minuteGranularityDisabled]);
+  }, [apiFilter, hourRange, granularity, minuteGranularityDisabled]);
 
   const hourRangeLabel = useMemo(() => {
     if (hourRange === 6) return t('monitor.hourly.last_6h');
