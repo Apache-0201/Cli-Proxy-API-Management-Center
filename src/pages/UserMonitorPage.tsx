@@ -234,12 +234,8 @@ function maskPortalKey(key: string): string {
   return `${trimmed.slice(0, prefixLength)}*****-${trimmed.slice(-4)}`;
 }
 
-function totalDailyTokens(item: MonitorDailyTrendItem): number {
-  return (item.input_tokens || 0) + (item.output_tokens || 0) + (item.reasoning_tokens || 0);
-}
-
-function freshInputTokens(point: Pick<ChartPoint, 'input' | 'cached'>): number {
-  return Math.max(0, point.input - point.cached);
+function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output' | 'cached'>): number {
+  return point.input + point.output + point.cached;
 }
 
 function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): ChartPoint[] {
@@ -249,15 +245,18 @@ function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): Ch
   for (let day = startOfDay(window.start); day <= window.end; day = addDays(day, 1)) {
     const dateKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
     const item = byDate.get(dateKey);
+    const input = item?.input_tokens || 0;
+    const output = item?.output_tokens || 0;
+    const cached = item?.cached_tokens || 0;
     points.push({
       key: dateKey,
       label: formatDate(day),
       title: dateKey,
-      input: item?.input_tokens || 0,
-      output: item?.output_tokens || 0,
+      input,
+      output,
       reasoning: item?.reasoning_tokens || 0,
-      cached: item?.cached_tokens || 0,
-      total: item ? totalDailyTokens(item) : 0,
+      cached,
+      total: input + output + cached,
       requests: item?.requests || 0,
       failed: item?.failed_requests || 0,
     });
@@ -275,7 +274,10 @@ function makeHourlyPoints(hoursData: Awaited<ReturnType<typeof monitorApi.getHou
     output: hoursData.output_tokens[index] || 0,
     reasoning: hoursData.reasoning_tokens[index] || 0,
     cached: hoursData.cached_tokens[index] || 0,
-    total: hoursData.total_tokens[index] || 0,
+    total:
+      (hoursData.input_tokens[index] || 0) +
+      (hoursData.output_tokens[index] || 0) +
+      (hoursData.cached_tokens[index] || 0),
   }));
 }
 
@@ -584,7 +586,7 @@ export function UserMonitorPage() {
         {
           type: 'bar' as const,
           label: '输入',
-          data: chartPoints.map(freshInputTokens),
+          data: chartPoints.map((point) => point.input),
           backgroundColor: '#1d7af3',
           borderColor: '#1d7af3',
           borderWidth: 0,
@@ -881,7 +883,7 @@ export function UserMonitorPage() {
         <div className={styles.chartWrap}>
           {chartLoading ? (
             <div className={styles.emptyState}>加载中...</div>
-          ) : chartPoints.length === 0 || chartPoints.every((point) => point.total === 0 && freshInputTokens(point) === 0 && point.output === 0 && point.cached === 0) ? (
+          ) : chartPoints.length === 0 || chartPoints.every((point) => visibleTokenTotal(point) === 0) ? (
             <div className={styles.emptyState}>{boundKey ? '暂无消耗数据' : '请先绑定 API key'}</div>
           ) : (
             <Chart type="bar" data={chartData} options={chartOptions} />
