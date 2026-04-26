@@ -21,12 +21,21 @@ import styles from '@/pages/MonitorPage.module.scss';
 interface RequestLogsProps {
   refreshKey: number;
   loading: boolean;
+  syncedTimeRange: SyncedTimeRange;
   providerMap: Record<string, string>;
   providerTypeMap: Record<string, string>;
   apiFilter: string;
   apiKeyNameMap?: Record<string, string>;
   authIndexDisplayMap?: Record<string, string>;
   authSourceDisplayMap?: Record<string, string>;
+}
+
+type SyncedTimeRange = Exclude<TimeRange, 'custom'>;
+
+interface TimeSelection {
+  range: TimeRange;
+  customRange?: DateRange;
+  syncedTimeRange: SyncedTimeRange;
 }
 
 interface LogEntry {
@@ -48,11 +57,11 @@ interface LogEntry {
 }
 
 const ROW_HEIGHT = 40;
-const LATENCY_BAR_COUNT = 6;
 
 export function RequestLogs({
   refreshKey,
   loading,
+  syncedTimeRange,
   providerMap,
   providerTypeMap,
   apiFilter,
@@ -73,13 +82,19 @@ export function RequestLogs({
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
 
-  const [timeRange, setTimeRange] = useState<TimeRange>(1);
-  const [customRange, setCustomRange] = useState<DateRange | undefined>();
+  const [timeSelection, setTimeSelection] = useState<TimeSelection>({
+    range: syncedTimeRange,
+    syncedTimeRange,
+  });
+  const isSyncedTimeCurrent = timeSelection.syncedTimeRange === syncedTimeRange;
+  const timeRange = isSyncedTimeCurrent ? timeSelection.range : syncedTimeRange;
+  const customRange = isSyncedTimeCurrent ? timeSelection.customRange : undefined;
 
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
   const [logLoading, setLogLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const activePage = isSyncedTimeCurrent ? page : 1;
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [filterOptions, setFilterOptions] = useState<{
@@ -110,11 +125,13 @@ export function RequestLogs({
     }
   }, []);
 
-  const handleTimeRangeChange = useCallback((range: TimeRange, custom?: DateRange) => {
-    setTimeRange(range);
-    setCustomRange(custom);
-    setPage(1);
-  }, []);
+  const handleTimeRangeChange = useCallback(
+    (range: TimeRange, custom?: DateRange) => {
+      setTimeSelection({ range, customRange: custom, syncedTimeRange });
+      setPage(1);
+    },
+    [syncedTimeRange]
+  );
 
   const toLogEntry = useCallback(
     (item: MonitorRequestLogItem, index: number): LogEntry => {
@@ -134,7 +151,7 @@ export function RequestLogs({
         inputTokens: item.input_tokens || 0,
         outputTokens: item.output_tokens || 0,
         cachedTokens: item.cached_tokens || 0,
-        firstTokenLatencyMs: item.first_token_latency_ms || 0,
+        firstTokenLatencyMs: item.total_duration_ms || 0,
         tokensPerSecond: item.tokens_per_second || 0,
         authIndex: item.auth_index || '',
       };
@@ -147,7 +164,7 @@ export function RequestLogs({
     setLogLoading(true);
     try {
       const params = {
-        page,
+        page: activePage,
         page_size: pageSize,
         api: filterApi || undefined,
         api_filter: apiFilter || undefined,
@@ -163,12 +180,16 @@ export function RequestLogs({
       setTotal(response.total || 0);
       setTotalPages(response.total_pages || 0);
       setFilterOptions((prev) => ({
-        apis: filterApi ? prev.apis : (response.filters?.apis || []),
-        models: filterModel ? prev.models : (response.filters?.models || []),
-        sources: filterSource ? prev.sources : (response.filters?.sources || []),
+        apis: filterApi ? prev.apis : response.filters?.apis || [],
+        models: filterModel ? prev.models : response.filters?.models || [],
+        sources: filterSource ? prev.sources : response.filters?.sources || [],
       }));
 
-      const safePage = response.page || page;
+      if (!isSyncedTimeCurrent) {
+        setTimeSelection({ range: timeRange, customRange, syncedTimeRange });
+      }
+
+      const safePage = response.page || activePage;
       if (safePage !== page) {
         setPage(safePage);
       }
@@ -181,6 +202,7 @@ export function RequestLogs({
       setLogLoading(false);
     }
   }, [
+    activePage,
     page,
     pageSize,
     filterApi,
@@ -190,6 +212,8 @@ export function RequestLogs({
     filterStatus,
     timeRange,
     customRange,
+    isSyncedTimeCurrent,
+    syncedTimeRange,
     toLogEntry,
   ]);
 
@@ -277,51 +301,6 @@ export function RequestLogs({
     return `${((cached / input) * 100).toFixed(1)}%`;
   };
 
-  const getLatencyLevel = (ms: number): 'unknown' | 'good' | 'warning' | 'danger' => {
-    if (!ms || ms <= 0) return 'unknown';
-    const seconds = ms / 1000;
-    if (seconds <= 10) return 'good';
-    if (seconds <= 30) return 'warning';
-    return 'danger';
-  };
-
-  const getLatencyFilledBars = (level: ReturnType<typeof getLatencyLevel>) => {
-    switch (level) {
-      case 'good':
-        return 2;
-      case 'warning':
-        return 4;
-      case 'danger':
-        return LATENCY_BAR_COUNT;
-      default:
-        return 0;
-    }
-  };
-
-  const renderFirstTokenLatency = (ms: number) => {
-    const level = getLatencyLevel(ms);
-    const filledBars = getLatencyFilledBars(level);
-    const value = formatDuration(ms);
-
-    return (
-      <div className={styles.latencySignal} title={ms > 0 ? `${ms} ms` : '-'}>
-        <div className={styles.latencyBars} aria-hidden="true">
-          {Array.from({ length: LATENCY_BAR_COUNT }, (_, index) => (
-            <span
-              key={index}
-              className={`${styles.latencyBar} ${
-                index < filledBars ? styles[`latency${level[0].toUpperCase()}${level.slice(1)}`] : ''
-              }`}
-            />
-          ))}
-        </div>
-        <span className={`${styles.latencyValue} ${level !== 'unknown' ? styles[`latency${level[0].toUpperCase()}${level.slice(1)}`] : ''}`}>
-          {value}
-        </span>
-      </div>
-    );
-  };
-
   const formatAPIKeyDisplay = useCallback(
     (apiKey: string) => {
       const name = apiKeyNameMap[apiKey];
@@ -347,6 +326,9 @@ export function RequestLogs({
   const goToPage = (nextPage: number) => {
     if (nextPage < 1) return;
     if (totalPages > 0 && nextPage > totalPages) return;
+    if (!isSyncedTimeCurrent) {
+      setTimeSelection({ range: timeRange, customRange, syncedTimeRange });
+    }
     setPage(nextPage);
   };
 
@@ -374,27 +356,39 @@ export function RequestLogs({
         <td title={channelDisplayName}>
           <span className={styles.channelName}>{channelDisplayName}</span>
         </td>
-        <td>
+        <td className={styles.statusCell}>
           <span className={`${styles.statusPill} ${entry.failed ? styles.failed : styles.success}`}>
             {entry.failed ? t('monitor.logs.failed') : t('monitor.logs.success')}
           </span>
         </td>
-        <td>{renderFirstTokenLatency(entry.firstTokenLatencyMs)}</td>
-        <td className={styles.tokenCell} title={formatNumber(entry.inputTokens)}>
+        <td
+          className={`${styles.tokenCell} ${styles.numericCell}`}
+          title={formatNumber(entry.inputTokens)}
+        >
           {formatCompactTokenNumber(entry.inputTokens)}
         </td>
-        <td className={styles.tokenCell} title={formatNumber(entry.outputTokens)}>
+        <td
+          className={`${styles.tokenCell} ${styles.numericCell}`}
+          title={formatNumber(entry.outputTokens)}
+        >
           {formatCompactTokenNumber(entry.outputTokens)}
         </td>
         <td
-          className={styles.tokenCell}
+          className={`${styles.tokenCell} ${styles.cacheCell}`}
           title={`${formatNumber(entry.cachedTokens)} / ${formatNumber(entry.inputTokens)}`}
         >
-          {formatCompactTokenNumber(entry.cachedTokens)} ({formatCacheHitRate(entry.cachedTokens, entry.inputTokens)})
+          {formatCompactTokenNumber(entry.cachedTokens)} (
+          {formatCacheHitRate(entry.cachedTokens, entry.inputTokens)})
         </td>
-        <td>{formatTokPerSec(entry.tokensPerSecond)}</td>
+        <td
+          className={styles.latencyCell}
+          title={entry.firstTokenLatencyMs > 0 ? `${entry.firstTokenLatencyMs} ms` : '-'}
+        >
+          {formatDuration(entry.firstTokenLatencyMs)}
+        </td>
+        <td className={styles.numericCell}>{formatTokPerSec(entry.tokensPerSecond)}</td>
         <td>{formatTimestamp(entry.timestamp)}</td>
-        <td>
+        <td className={styles.actionCell}>
           {entry.source && entry.source !== '-' && entry.source !== 'unknown' ? (
             disabled ? (
               <span className={styles.disabledLabel}>{t('monitor.logs.disabled')}</span>
@@ -415,8 +409,8 @@ export function RequestLogs({
     );
   };
 
-  const pageStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const pageEnd = total === 0 ? 0 : Math.min(page * pageSize, total);
+  const pageStart = total === 0 ? 0 : (activePage - 1) * pageSize + 1;
+  const pageEnd = total === 0 ? 0 : Math.min(activePage * pageSize, total);
 
   return (
     <>
@@ -536,21 +530,25 @@ export function RequestLogs({
           ) : (
             <>
               <div ref={headerRef} className={styles.stickyHeader}>
-                <table className={`${styles.table} ${styles.virtualTable}`}>
+                <table className={`${styles.table} ${styles.requestLogsTable}`}>
                   <thead>
                     <tr>
                       <th>{t('monitor.logs.header_auth')}</th>
                       <th>{t('monitor.logs.header_api')}</th>
                       <th>{t('monitor.logs.header_model')}</th>
                       <th>{t('monitor.logs.header_source')}</th>
-                      <th>{t('monitor.logs.header_status')}</th>
-                      <th>{t('monitor.logs.header_first_token_latency')}</th>
-                      <th>{t('monitor.logs.header_input')}</th>
-                      <th>{t('monitor.logs.header_output')}</th>
-                      <th>{t('monitor.logs.header_cache')}</th>
-                      <th>{t('monitor.logs.header_response_speed')}</th>
+                      <th className={styles.statusCell}>{t('monitor.logs.header_status')}</th>
+                      <th className={styles.numericCell}>{t('monitor.logs.header_input')}</th>
+                      <th className={styles.numericCell}>{t('monitor.logs.header_output')}</th>
+                      <th className={styles.cacheCell}>{t('monitor.logs.header_cache')}</th>
+                      <th className={styles.latencyCell}>
+                        {t('monitor.logs.header_first_token_latency')}
+                      </th>
+                      <th className={styles.numericCell}>
+                        {t('monitor.logs.header_response_speed')}
+                      </th>
                       <th>{t('monitor.logs.header_time')}</th>
-                      <th>{t('monitor.logs.header_actions')}</th>
+                      <th className={styles.actionCell}>{t('monitor.logs.header_actions')}</th>
                     </tr>
                   </thead>
                 </table>
@@ -560,8 +558,7 @@ export function RequestLogs({
                 ref={tableContainerRef}
                 className={styles.virtualScrollContainer}
                 style={{
-                  height: 'calc(100vh - 420px)',
-                  minHeight: '360px',
+                  height: 'clamp(280px, calc(100vh - 420px), 560px)',
                   overflow: 'auto',
                 }}
                 onScroll={handleScroll}
@@ -573,7 +570,7 @@ export function RequestLogs({
                     position: 'relative',
                   }}
                 >
-                  <table className={`${styles.table} ${styles.virtualTable}`}>
+                  <table className={`${styles.table} ${styles.requestLogsTable}`}>
                     <tbody>
                       {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                         const entry = logEntries[virtualRow.index];
@@ -605,30 +602,34 @@ export function RequestLogs({
 
         {totalPages > 0 && (
           <div className={styles.pagination}>
-            <button className={styles.pageBtn} onClick={() => goToPage(1)} disabled={page <= 1}>
+            <button
+              className={styles.pageBtn}
+              onClick={() => goToPage(1)}
+              disabled={activePage <= 1}
+            >
               {t('monitor.logs.first_page')}
             </button>
             <button
               className={styles.pageBtn}
-              onClick={() => goToPage(page - 1)}
-              disabled={page <= 1}
+              onClick={() => goToPage(activePage - 1)}
+              disabled={activePage <= 1}
             >
               {t('monitor.logs.prev_page')}
             </button>
             <span className={styles.pageBtn}>
-              {t('monitor.logs.page_info', { current: page, total: totalPages })}
+              {t('monitor.logs.page_info', { current: activePage, total: totalPages })}
             </span>
             <button
               className={styles.pageBtn}
-              onClick={() => goToPage(page + 1)}
-              disabled={page >= totalPages}
+              onClick={() => goToPage(activePage + 1)}
+              disabled={activePage >= totalPages}
             >
               {t('monitor.logs.next_page')}
             </button>
             <button
               className={styles.pageBtn}
               onClick={() => goToPage(totalPages)}
-              disabled={page >= totalPages}
+              disabled={activePage >= totalPages}
             >
               {t('monitor.logs.last_page')}
             </button>

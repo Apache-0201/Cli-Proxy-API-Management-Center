@@ -182,7 +182,7 @@
       "header_input": "输入",
       "header_output": "输出",
       "header_total": "总 Token",
-      "header_cache": "缓存(命中%)",
+      "header_cache": "缓存",
       "header_total_duration": "首字/总耗时",
       "header_response_speed": "tok/s",
       "header_time": "时间",

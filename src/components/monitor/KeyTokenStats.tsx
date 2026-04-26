@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { TooltipItem } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
 import { monitorApi, configFileApi, type MonitorKeyTokenStatsItem } from '@/services/api';
@@ -31,6 +32,7 @@ type SortDirection = 'asc' | 'desc';
 interface KeyTokenStatsProps {
   refreshKey: number;
   loading: boolean;
+  syncedTimeRange: SyncedTimeRange;
   apiFilter: string;
   isDark: boolean;
   apiKeyConfigMap: Record<string, ApiKeyConfigInfo>;
@@ -40,6 +42,14 @@ interface KeyTokenStatsProps {
   isAccountBind: boolean;
   defaultModelAccount: string;
   onConfigChanged: () => Promise<void>;
+}
+
+type SyncedTimeRange = Exclude<TimeRange, 'custom'>;
+
+interface TimeSelection {
+  range: TimeRange;
+  customRange?: DateRange;
+  syncedTimeRange: SyncedTimeRange;
 }
 
 type KeyTokenRow = MonitorKeyTokenStatsItem & {
@@ -93,6 +103,8 @@ const OTHER_COLOR = 'rgba(148, 163, 184, 0.42)';
 const EMPTY_COLOR = 'rgba(148, 163, 184, 0.18)';
 const DONUT_TOP_LIMIT = 8;
 const HOURLY_REFRESH_MS = 60 * 60 * 1000;
+const KEY_STATS_TABLE_ROW_HEIGHT = 64;
+const KEY_STATS_RANKING_ROW_HEIGHT = 40;
 
 function calcShare(part: number, total: number): number {
   if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;
@@ -112,7 +124,10 @@ function resolveBindingOption(
   return options.find((item) => item.value === trimmed || item.authIdentity === trimmed);
 }
 
-function selectedBindingPayload(value: string, options: AuthBindingOption[]): Pick<ApiKeyConfigInfo, 'authIdentity'> {
+function selectedBindingPayload(
+  value: string,
+  options: AuthBindingOption[]
+): Pick<ApiKeyConfigInfo, 'authIdentity'> {
   const trimmed = value.trim();
   if (!trimmed) return {};
   const option = resolveBindingOption(trimmed, options);
@@ -235,6 +250,7 @@ function buildDonutSlices(
 export function KeyTokenStats({
   refreshKey,
   loading,
+  syncedTimeRange,
   apiFilter,
   isDark,
   apiKeyConfigMap,
@@ -249,10 +265,17 @@ export function KeyTokenStats({
   const showNotification = useNotificationStore((state) => state.showNotification);
   const fetchDataRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const hourlyRefreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const rankingScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [viewMode, setViewMode] = useState<KeyStatsView>('table');
-  const [timeRange, setTimeRange] = useState<TimeRange>(1);
-  const [customRange, setCustomRange] = useState<DateRange | undefined>();
+  const [timeSelection, setTimeSelection] = useState<TimeSelection>({
+    range: syncedTimeRange,
+    syncedTimeRange,
+  });
+  const isSyncedTimeCurrent = timeSelection.syncedTimeRange === syncedTimeRange;
+  const timeRange = isSyncedTimeCurrent ? timeSelection.range : syncedTimeRange;
+  const customRange = isSyncedTimeCurrent ? timeSelection.customRange : undefined;
   const [items, setItems] = useState<MonitorKeyTokenStatsItem[]>([]);
   const [totalTokens, setTotalTokens] = useState(0);
   const [accountTotals, setAccountTotals] = useState<Record<string, number>>({});
@@ -359,21 +382,25 @@ export function KeyTokenStats({
       );
       const bindingLabel =
         option?.label ??
-        (configuredBinding ? t('monitor.key_stats.binding_missing') : t('monitor.key_stats.binding_unset'));
+        (configuredBinding
+          ? t('monitor.key_stats.binding_missing')
+          : t('monitor.key_stats.binding_unset'));
       const scopedAccountTokens = bindingSourceKeys.reduce(
         (sum, source) => sum + (sourceTokenTotals[source] ?? 0),
         0
       );
       const scopedBoundKeyTokens = getSourceScopeTokens(item, bindingSourceKeys);
       const fallbackAccountTokens = bindingAuthIndex
-        ? accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0
-        : item.account_tokens ?? 0;
+        ? (accountTotals[bindingAuthIndex] ?? item.account_tokens ?? 0)
+        : (item.account_tokens ?? 0);
       const fallbackBoundKeyTokens =
         item.auth_tokens?.[bindingAuthIndex] ??
         (bindingAuthIndex === item.auth_index ? item.total_tokens : 0);
       const useSourceScopedStats =
         bindingSourceKeys.length > 0 && (scopedAccountTokens > 0 || scopedBoundKeyTokens > 0);
-      const effectiveAccountTokens = useSourceScopedStats ? scopedAccountTokens : fallbackAccountTokens;
+      const effectiveAccountTokens = useSourceScopedStats
+        ? scopedAccountTokens
+        : fallbackAccountTokens;
       const boundKeyTokens = useSourceScopedStats ? scopedBoundKeyTokens : fallbackBoundKeyTokens;
 
       return {
@@ -450,6 +477,18 @@ export function KeyTokenStats({
   const pageEnd = activeRowCount === 0 ? 0 : Math.min(safePage * pageSize, activeRowCount);
   const pagedRows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
   const pagedRankingRows = rankingRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const tableVirtualizer = useVirtualizer({
+    count: pagedRows.length,
+    getScrollElement: () => tableScrollRef.current,
+    estimateSize: () => KEY_STATS_TABLE_ROW_HEIGHT,
+    overscan: 6,
+  });
+  const rankingVirtualizer = useVirtualizer({
+    count: pagedRankingRows.length,
+    getScrollElement: () => rankingScrollRef.current,
+    estimateSize: () => KEY_STATS_RANKING_ROW_HEIGHT,
+    overscan: 8,
+  });
 
   const donutSections = useMemo<KeyTokenDonutSection[]>(() => {
     const sections: KeyTokenDonutSection[] = [];
@@ -465,7 +504,10 @@ export function KeyTokenStats({
 
     sourceScopes.forEach((scope) => {
       const scopeRows = rows.filter((row) => getSourceScopeTokens(row, scope.sources) > 0);
-      const scopeTotal = scopeRows.reduce((sum, row) => sum + getSourceScopeTokens(row, scope.sources), 0);
+      const scopeTotal = scopeRows.reduce(
+        (sum, row) => sum + getSourceScopeTokens(row, scope.sources),
+        0
+      );
 
       sections.push({
         id: scope.id,
@@ -493,11 +535,18 @@ export function KeyTokenStats({
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  const handleTimeRangeChange = useCallback((range: TimeRange, custom?: DateRange) => {
-    setTimeRange(range);
-    setCustomRange(custom);
-    setPage(1);
-  }, []);
+  useEffect(() => {
+    tableScrollRef.current?.scrollTo({ top: 0 });
+    rankingScrollRef.current?.scrollTo({ top: 0 });
+  }, [customRange, pageSize, safePage, sortBy, sortDirection, timeRange, viewMode]);
+
+  const handleTimeRangeChange = useCallback(
+    (range: TimeRange, custom?: DateRange) => {
+      setTimeSelection({ range, customRange: custom, syncedTimeRange });
+      setPage(1);
+    },
+    [syncedTimeRange]
+  );
 
   const handleSort = (field: KeyStatsSortField) => {
     if (sortBy === field) {
@@ -569,7 +618,8 @@ export function KeyTokenStats({
     if (viewMode === 'table') {
       return (
         <span>
-          {prefix} · {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: sortedRows.length })}
+          {prefix} ·{' '}
+          {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: sortedRows.length })}
         </span>
       );
     }
@@ -582,10 +632,21 @@ export function KeyTokenStats({
     }
     return (
       <span>
-        {prefix} · {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: rankingRows.length })}
+        {prefix} ·{' '}
+        {t('monitor.logs.showing', { start: pageStart, end: pageEnd, total: rankingRows.length })}
       </span>
     );
-  }, [customRange, donutSections.length, pageEnd, pageStart, rankingRows.length, sortedRows.length, t, timeRange, viewMode]);
+  }, [
+    customRange,
+    donutSections.length,
+    pageEnd,
+    pageStart,
+    rankingRows.length,
+    sortedRows.length,
+    t,
+    timeRange,
+    viewMode,
+  ]);
 
   const buildChartOptions = (section: KeyTokenDonutSection) => ({
     responsive: true,
@@ -606,8 +667,7 @@ export function KeyTokenStats({
             if (!slice || slice.placeholder) {
               return t('monitor.key_stats.donut_no_usage');
             }
-            const value =
-              typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
+            const value = typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
             return `${value.toLocaleString('zh-CN')} Token`;
           },
           afterLabel: (context: TooltipItem<'doughnut'>) => {
@@ -718,10 +778,7 @@ export function KeyTokenStats({
                 <div className={styles.legendList}>
                   {section.slices.map((slice) => (
                     <div key={`${section.id}-${slice.id}`} className={styles.legendItem}>
-                      <span
-                        className={styles.legendDot}
-                        style={{ backgroundColor: slice.color }}
-                      />
+                      <span className={styles.legendDot} style={{ backgroundColor: slice.color }} />
                       <span className={styles.legendName} title={slice.title}>
                         {slice.label}
                       </span>
@@ -747,38 +804,53 @@ export function KeyTokenStats({
         <div className={styles.emptyState}>{t('monitor.no_data')}</div>
       ) : viewMode === 'ranking' ? (
         <>
-          <div className={styles.tableWrapper}>
-            <div className={styles.keyRankingList}>
-            {pagedRankingRows.map((item, index) => {
-              const maxTokens = rankingRows[0]?.total_tokens || 1;
-              const width = Math.max(4, (item.total_tokens / maxTokens) * 100);
-              const rank = (safePage - 1) * pageSize + index + 1;
-              return (
-                <div key={item.api_key} className={styles.keyRankingRow}>
-                  <span className={styles.keyRankingIndex}>#{rank}</span>
-                  <span className={styles.keyRankingNameGroup}>
-                    {rank === 1 && (
-                      <span className={styles.keyRankingCrown} aria-hidden="true">
-                        👑
+          <div
+            ref={rankingScrollRef}
+            className={`${styles.tableWrapper} ${styles.keyStatsTableWrapper}`}
+          >
+            <div
+              className={styles.keyRankingList}
+              style={{ height: `${rankingVirtualizer.getTotalSize() + 8}px` }}
+            >
+              {rankingVirtualizer.getVirtualItems().map((virtualRow) => {
+                const item = pagedRankingRows[virtualRow.index];
+                if (!item) return null;
+                const maxTokens = rankingRows[0]?.total_tokens || 1;
+                const width = Math.max(4, (item.total_tokens / maxTokens) * 100);
+                const rank = (safePage - 1) * pageSize + virtualRow.index + 1;
+                return (
+                  <div
+                    key={item.api_key}
+                    className={`${styles.keyRankingRow} ${styles.keyRankingVirtualRow}`}
+                    style={{
+                      height: `${virtualRow.size}px`,
+                      transform: `translateY(${virtualRow.start + 4}px)`,
+                    }}
+                  >
+                    <span className={styles.keyRankingIndex}>#{rank}</span>
+                    <span className={styles.keyRankingNameGroup}>
+                      {rank === 1 && (
+                        <span className={styles.keyRankingCrown} aria-hidden="true">
+                          👑
+                        </span>
+                      )}
+                      <span className={styles.keyRankingName} title={item.api_key}>
+                        {item.displayName}
                       </span>
-                    )}
-                    <span className={styles.keyRankingName} title={item.api_key}>
-                      {item.displayName}
                     </span>
-                  </span>
-                  <div className={styles.keyRankingTrack}>
-                    <span
-                      key={`${item.api_key}-${rankingAnimationSeed}`}
-                      className={`${styles.keyRankingBar} ${styles.keyRankingBarAnimated}`}
-                      style={{ width: `${width}%` }}
-                    />
+                    <div className={styles.keyRankingTrack}>
+                      <span
+                        key={`${item.api_key}-${rankingAnimationSeed}`}
+                        className={`${styles.keyRankingBar} ${styles.keyRankingBarAnimated}`}
+                        style={{ width: `${width}%` }}
+                      />
+                    </div>
+                    <span className={styles.keyRankingValue}>
+                      {formatCompactTokenNumber(item.total_tokens)}
+                    </span>
                   </div>
-                  <span className={styles.keyRankingValue}>
-                    {formatCompactTokenNumber(item.total_tokens)}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
             </div>
           </div>
 
@@ -820,67 +892,93 @@ export function KeyTokenStats({
         </>
       ) : (
         <>
-          <div className={styles.tableWrapper}>
-            <table className={`${styles.table} ${styles.keyStatsTable}`}>
-              <thead>
-                <tr>
-                  <th>{renderSortHeader('api_key', t('monitor.key_stats.header_key'))}</th>
-                  <th>{renderSortHeader('binding', t('monitor.key_stats.header_binding'))}</th>
-                  <th>{renderSortHeader('total_tokens', t('monitor.key_stats.header_tokens'))}</th>
-                  <th>
-                    {renderSortHeader(
-                      'account_token_share',
-                      t('monitor.key_stats.header_account_share')
-                    )}
-                  </th>
-                  <th>
-                    {renderSortHeader(
-                      'total_token_share',
-                      t('monitor.key_stats.header_total_share')
-                    )}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagedRows.map((item) => (
-                  <tr key={item.api_key}>
-                    <td title={item.api_key}>
-                      <span className={styles.channelName}>{item.displayName}</span>
-                      {item.displayName !== item.api_key && (
-                        <span className={styles.channelSecret}> ({maskSecret(item.api_key)})</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className={styles.keyBindingCell}>
-                        <Select
-                          value={item.bindingValue}
-                          options={selectOptions}
-                          onChange={(nextValue) =>
-                            void handleBindingChange(item.api_key, nextValue)
-                          }
-                          placeholder={item.bindingLabel}
-                          disabled={!isAccountBind || savingKey === item.api_key}
-                          ariaLabel={t('monitor.key_stats.header_binding')}
-                        />
+          <div
+            ref={tableScrollRef}
+            className={`${styles.tableWrapper} ${styles.keyStatsTableWrapper}`}
+          >
+            <div className={styles.keyStatsGridTable}>
+              <div className={`${styles.keyStatsGridRow} ${styles.keyStatsGridHeader}`}>
+                <div className={styles.keyStatsGridCell}>
+                  {renderSortHeader('api_key', t('monitor.key_stats.header_key'))}
+                </div>
+                <div className={styles.keyStatsGridCell}>
+                  {renderSortHeader('binding', t('monitor.key_stats.header_binding'))}
+                </div>
+                <div className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell}`}>
+                  {renderSortHeader('total_tokens', t('monitor.key_stats.header_tokens'))}
+                </div>
+                <div className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell}`}>
+                  {renderSortHeader(
+                    'account_token_share',
+                    t('monitor.key_stats.header_account_share')
+                  )}
+                </div>
+                <div className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell}`}>
+                  {renderSortHeader('total_token_share', t('monitor.key_stats.header_total_share'))}
+                </div>
+              </div>
+
+              <div
+                className={styles.keyStatsVirtualBody}
+                style={{ height: `${tableVirtualizer.getTotalSize()}px` }}
+              >
+                {tableVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const item = pagedRows[virtualRow.index];
+                  if (!item) return null;
+                  return (
+                    <div
+                      key={item.api_key}
+                      className={styles.keyStatsGridRow}
+                      style={{
+                        height: `${virtualRow.size}px`,
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      <div className={styles.keyStatsGridCell} title={item.api_key}>
+                        <span className={styles.channelName}>{item.displayName}</span>
+                        {item.displayName !== item.api_key && (
+                          <span className={styles.channelSecret}>
+                            {' '}
+                            ({maskSecret(item.api_key)})
+                          </span>
+                        )}
                       </div>
-                    </td>
-                    <td
-                      className={styles.tokenCell}
-                      title={item.total_tokens.toLocaleString('zh-CN')}
-                    >
-                      {formatCompactTokenNumber(item.total_tokens)}
-                    </td>
-                    <td
-                      className={styles.tokenCell}
-                      title={`${formatCompactTokenNumber(item.boundKeyTokens)} / ${formatCompactTokenNumber(item.effectiveAccountTokens)}`}
-                    >
-                      {formatPercent(item.effectiveAccountShare)}
-                    </td>
-                    <td className={styles.tokenCell}>{formatPercent(item.effectiveTotalShare)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <div className={styles.keyStatsGridCell}>
+                        <div className={styles.keyBindingCell}>
+                          <Select
+                            value={item.bindingValue}
+                            options={selectOptions}
+                            onChange={(nextValue) =>
+                              void handleBindingChange(item.api_key, nextValue)
+                            }
+                            placeholder={item.bindingLabel}
+                            disabled={!isAccountBind || savingKey === item.api_key}
+                            ariaLabel={t('monitor.key_stats.header_binding')}
+                          />
+                        </div>
+                      </div>
+                      <div
+                        className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell} ${styles.tokenCell}`}
+                        title={item.total_tokens.toLocaleString('zh-CN')}
+                      >
+                        {formatCompactTokenNumber(item.total_tokens)}
+                      </div>
+                      <div
+                        className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell} ${styles.tokenCell}`}
+                        title={`${formatCompactTokenNumber(item.boundKeyTokens)} / ${formatCompactTokenNumber(item.effectiveAccountTokens)}`}
+                      >
+                        {formatPercent(item.effectiveAccountShare)}
+                      </div>
+                      <div
+                        className={`${styles.keyStatsGridCell} ${styles.keyStatsGridNumericCell} ${styles.tokenCell}`}
+                      >
+                        {formatPercent(item.effectiveTotalShare)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {totalPages > 0 && (

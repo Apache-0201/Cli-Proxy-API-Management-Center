@@ -33,7 +33,6 @@ import { HourlyTokenChart } from '@/components/monitor/HourlyTokenChart';
 import { RequestLogs } from '@/components/monitor/RequestLogs';
 import { ServiceHealthCard } from '@/components/monitor/ServiceHealthCard';
 import { KeyTokenStats } from '@/components/monitor/KeyTokenStats';
-import { ChannelStats } from '@/components/monitor/ChannelStats';
 import type { AuthBindingOption, VisualConfigValues } from '@/types/visualConfig';
 import styles from './MonitorPage.module.scss';
 
@@ -55,8 +54,6 @@ ChartJS.register(
 
 // 时间范围选项
 export type TimeRange = 'yesterday' | 'dayBeforeYesterday' | 1 | 7 | 14 | 30;
-
-const EMPTY_PROVIDER_MODELS: Record<string, Set<string>> = {};
 
 function extractStringField(record: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
@@ -362,6 +359,7 @@ export function MonitorPage() {
       <KeyTokenStats
         refreshKey={refreshKey}
         loading={loading}
+        syncedTimeRange={timeRange}
         apiFilter={apiFilter}
         isDark={isDark}
         apiKeyConfigMap={apiKeyConfigMap}
@@ -378,19 +376,12 @@ export function MonitorPage() {
 
       <HourlyTokenChart timeRange={timeRange} apiFilter={apiFilter} isDark={isDark} />
 
-      <div className={styles.monitorInsightRow}>
-        <ChannelStats
-          refreshKey={refreshKey}
-          loading={loading}
-          providerMap={providerMap}
-          providerModels={EMPTY_PROVIDER_MODELS}
-        />
-        <ServiceHealthCard />
-      </div>
+      <ServiceHealthCard />
 
       <RequestLogs
         refreshKey={refreshKey}
         loading={loading}
+        syncedTimeRange={timeRange}
         providerMap={providerMap}
         providerTypeMap={providerTypeMap}
         apiFilter={apiFilter}

@@ -28,6 +28,11 @@ function readCommercialModeFromYaml(yamlContent: string): boolean {
   }
 }
 
+const CONFIG_SAVE_ERROR_TRANSLATIONS: Record<string, string> = {
+  config_conflict: 'notification.config_conflict',
+  'config version is missing; reload before saving': 'notification.config_version_missing'
+};
+
 export function ConfigPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -78,6 +83,15 @@ export function ConfigPage() {
   const hasVisualValidationErrors =
     activeTab === 'visual' &&
     (Object.values(visualValidationErrors).some(Boolean) || visualHasPayloadValidationErrors);
+
+  const getConfigSaveErrorMessage = useCallback(
+    (err: unknown): string => {
+      const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+      const translationKey = CONFIG_SAVE_ERROR_TRANSLATIONS[raw];
+      return translationKey ? t(translationKey) : raw;
+    },
+    [t]
+  );
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -137,8 +151,11 @@ export function ConfigPage() {
         showNotification(t('notification.commercial_mode_restart_required'), 'warning');
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      showNotification(`${t('notification.save_failed')}: ${message}`, 'error');
+      const message = getConfigSaveErrorMessage(err);
+      showNotification(
+        message ? `${t('notification.save_failed')}: ${message}` : t('notification.save_failed'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -201,8 +218,11 @@ export function ConfigPage() {
       setMergedBaseHash(baseHash);
       setDiffModalOpen(true);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      showNotification(`${t('notification.save_failed')}: ${message}`, 'error');
+      const message = getConfigSaveErrorMessage(err);
+      showNotification(
+        message ? `${t('notification.save_failed')}: ${message}` : t('notification.save_failed'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }

@@ -182,7 +182,7 @@
       "header_input": "Input",
       "header_output": "Output",
       "header_total": "Total Tokens",
-      "header_cache": "Cache (Hit%)",
+      "header_cache": "Cache",
       "header_total_duration": "First/Total",
       "header_response_speed": "Speed (tok/s)",
       "header_time": "Time",
