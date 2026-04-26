@@ -1241,7 +1241,7 @@
 .keyStatsGridRow {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) 280px 140px 180px 110px;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
   box-sizing: border-box;
 }
@@ -1258,6 +1258,9 @@
 
 .keyStatsGridCell {
   min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-color);
   color: inherit;
@@ -1267,6 +1270,7 @@
 }
 
 .keyStatsGridNumericCell {
+  justify-content: center;
   text-align: center;
   font-variant-numeric: tabular-nums;
 
@@ -1288,7 +1292,10 @@
 }
 
 .keyBindingCell {
+  width: 100%;
   min-width: 220px;
+  display: flex;
+  align-items: center;
 }
 
 .sortHeaderBtn {
@@ -1413,10 +1420,15 @@
 
 // 渠道名称显示
 .channelName {
-  display: inline;
+  min-width: 0;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .channelSecret {
+  flex: 0 0 auto;
   color: var(--text-tertiary);
   font-size: 0.9em;
 }
