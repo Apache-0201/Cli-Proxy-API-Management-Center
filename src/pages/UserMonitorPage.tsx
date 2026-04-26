@@ -584,39 +584,6 @@ export function UserMonitorPage() {
       labels: chartPoints.map((point) => point.label),
       datasets: [
         {
-          type: 'bar' as const,
-          label: '输入',
-          data: chartPoints.map((point) => point.input),
-          backgroundColor: '#1d7af3',
-          borderColor: '#1d7af3',
-          borderWidth: 0,
-          borderRadius: 4,
-          stack: 'tokens',
-          order: 2,
-        },
-        {
-          type: 'bar' as const,
-          label: '输出',
-          data: chartPoints.map((point) => point.output),
-          backgroundColor: '#18a765',
-          borderColor: '#18a765',
-          borderWidth: 0,
-          borderRadius: 4,
-          stack: 'tokens',
-          order: 2,
-        },
-        {
-          type: 'bar' as const,
-          label: '缓存',
-          data: chartPoints.map((point) => point.cached),
-          backgroundColor: '#ff832b',
-          borderColor: '#ff832b',
-          borderWidth: 0,
-          borderRadius: 4,
-          stack: 'tokens',
-          order: 2,
-        },
-        {
           type: 'line' as const,
           label: '总 Token',
           data: chartPoints.map((point) => point.total),
@@ -629,12 +596,54 @@ export function UserMonitorPage() {
           pointBorderColor: '#1479ff',
           pointBackgroundColor: '#ffffff',
           pointBorderWidth: 2,
+          yAxisID: 'yTotal',
           order: 1,
+        },
+        {
+          type: 'bar' as const,
+          label: '输入',
+          data: chartPoints.map((point) => point.input),
+          backgroundColor: '#1d7af3',
+          borderColor: '#1d7af3',
+          borderWidth: 0,
+          borderRadius: 4,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 2,
+        },
+        {
+          type: 'bar' as const,
+          label: '输出',
+          data: chartPoints.map((point) => point.output),
+          backgroundColor: '#18a765',
+          borderColor: '#18a765',
+          borderWidth: 0,
+          borderRadius: 4,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 2,
+        },
+        {
+          type: 'bar' as const,
+          label: '缓存',
+          data: chartPoints.map((point) => point.cached),
+          backgroundColor: '#ff832b',
+          borderColor: '#ff832b',
+          borderWidth: 0,
+          borderRadius: 4,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 2,
         },
       ],
     }),
     [chartPoints]
   );
+
+  const chartSuggestedMax = useMemo(() => {
+    const maxValue = Math.max(0, ...chartPoints.map(visibleTokenTotal));
+    return maxValue > 0 ? maxValue * 1.12 : undefined;
+  }, [chartPoints]);
 
   const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(
     () => ({
@@ -680,23 +689,6 @@ export function UserMonitorPage() {
               const value = typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
               return `${label}: ${formatCompactTokenNumber(value)}`;
             },
-            afterBody: (items: TooltipItem<'bar' | 'line'>[]) => {
-              const point = chartPoints[items[0]?.dataIndex ?? 0];
-              if (!point) return [];
-              const detail = [
-                `总消耗: ${formatCompactTokenNumber(point.total)}`,
-                `输入合计: ${formatCompactTokenNumber(point.input)}`,
-                `输出: ${formatCompactTokenNumber(point.output)}`,
-                `缓存命中: ${formatCompactTokenNumber(point.cached)}`,
-              ];
-              if (point.reasoning > 0) {
-                detail.push(`推理: ${formatCompactTokenNumber(point.reasoning)}`);
-              }
-              if (typeof point.requests === 'number') {
-                detail.push(`请求: ${point.requests.toLocaleString('zh-CN')}`);
-              }
-              return detail;
-            },
           },
         },
       },
@@ -714,8 +706,9 @@ export function UserMonitorPage() {
           },
         },
         y: {
-          stacked: false,
+          stacked: true,
           beginAtZero: true,
+          suggestedMax: chartSuggestedMax,
           grid: {
             color: isDark ? 'rgba(167, 177, 194, 0.14)' : 'rgba(102, 112, 133, 0.18)',
           },
@@ -729,9 +722,18 @@ export function UserMonitorPage() {
             color: isDark ? '#a7b1c2' : '#667085',
           },
         },
+        yTotal: {
+          stacked: false,
+          display: false,
+          beginAtZero: true,
+          suggestedMax: chartSuggestedMax,
+          grid: {
+            drawOnChartArea: false,
+          },
+        },
       },
     }),
-    [chartMode, chartPoints, chartRange, isDark]
+    [chartMode, chartPoints, chartRange, chartSuggestedMax, isDark]
   );
 
   const chartSubtitle = useMemo(() => {
