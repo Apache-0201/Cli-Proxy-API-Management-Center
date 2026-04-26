@@ -85,6 +85,8 @@ type ChartPoint = {
   failed?: number;
 };
 
+type TokenChartDatum = number | [number, number];
+
 type PortalLogRow = {
   id: string;
   timestamp: string;
@@ -234,8 +236,13 @@ function maskPortalKey(key: string): string {
   return `${trimmed.slice(0, prefixLength)}*****-${trimmed.slice(-4)}`;
 }
 
-function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output' | 'cached'>): number {
-  return point.input + point.output + point.cached;
+function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output'>): number {
+  return point.input + point.output;
+}
+
+function cachedOverlayRange(point: Pick<ChartPoint, 'input' | 'output' | 'cached'>): [number, number] {
+  const cappedCached = Math.min(point.cached, point.output);
+  return [point.input + point.output - cappedCached, point.input + point.output];
 }
 
 function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): ChartPoint[] {
@@ -256,7 +263,7 @@ function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): Ch
       output,
       reasoning: item?.reasoning_tokens || 0,
       cached,
-      total: input + output + cached,
+      total: input + output,
       requests: item?.requests || 0,
       failed: item?.failed_requests || 0,
     });
@@ -274,10 +281,7 @@ function makeHourlyPoints(hoursData: Awaited<ReturnType<typeof monitorApi.getHou
     output: hoursData.output_tokens[index] || 0,
     reasoning: hoursData.reasoning_tokens[index] || 0,
     cached: hoursData.cached_tokens[index] || 0,
-    total:
-      (hoursData.input_tokens[index] || 0) +
-      (hoursData.output_tokens[index] || 0) +
-      (hoursData.cached_tokens[index] || 0),
+    total: (hoursData.input_tokens[index] || 0) + (hoursData.output_tokens[index] || 0),
   }));
 }
 
@@ -579,7 +583,7 @@ export function UserMonitorPage() {
     };
   }, [boundKey, logPage, logRange, refreshSeed]);
 
-  const chartData = useMemo<ChartData<'bar' | 'line', number[], string>>(
+  const chartData = useMemo<ChartData<'bar' | 'line', TokenChartDatum[], string>>(
     () => ({
       labels: chartPoints.map((point) => point.label),
       datasets: [
@@ -609,7 +613,7 @@ export function UserMonitorPage() {
           borderRadius: 4,
           stack: 'tokens',
           yAxisID: 'y',
-          order: 2,
+          order: 3,
         },
         {
           type: 'bar' as const,
@@ -621,17 +625,18 @@ export function UserMonitorPage() {
           borderRadius: 4,
           stack: 'tokens',
           yAxisID: 'y',
-          order: 2,
+          order: 3,
         },
         {
           type: 'bar' as const,
           label: '缓存',
-          data: chartPoints.map((point) => point.cached),
+          data: chartPoints.map(cachedOverlayRange),
           backgroundColor: '#ff832b',
           borderColor: '#ff832b',
           borderWidth: 0,
           borderRadius: 4,
-          stack: 'tokens',
+          borderSkipped: false,
+          grouped: false,
           yAxisID: 'y',
           order: 2,
         },
@@ -686,7 +691,15 @@ export function UserMonitorPage() {
             },
             label: (context: TooltipItem<'bar' | 'line'>) => {
               const label = context.dataset.label || '';
-              const value = typeof context.raw === 'number' ? context.raw : Number(context.raw) || 0;
+              const point = chartPoints[context.dataIndex];
+              const value =
+                label === '总 Token'
+                  ? point?.total || 0
+                  : label === '输入'
+                    ? point?.input || 0
+                    : label === '输出'
+                      ? point?.output || 0
+                      : point?.cached || 0;
               return `${label}: ${formatCompactTokenNumber(value)}`;
             },
           },
