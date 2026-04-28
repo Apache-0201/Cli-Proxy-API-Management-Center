@@ -31,7 +31,6 @@ const router = createHashRouter([
     element: <RootShell />,
     children: [
       { path: '/login', element: <LoginPage /> },
-      { path: '/user/monitor', element: <UserMonitorShell /> },
       {
         path: '/*',
         element: (
@@ -43,6 +42,11 @@ const router = createHashRouter([
     ],
   },
 ]);
+
+function isDirectUserMonitorPath() {
+  const normalizedPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  return normalizedPath === '/user/monitor';
+}
 
 function App() {
   const initializeTheme = useThemeStore((state) => state.initializeTheme);
@@ -62,6 +66,16 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  if (isDirectUserMonitorPath()) {
+    return (
+      <>
+        <NotificationContainer />
+        <ConfirmationModal />
+        <UserMonitorShell />
+      </>
+    );
+  }
 
   return <RouterProvider router={router} />;
 }
