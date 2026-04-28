@@ -54,6 +54,7 @@ ChartJS.register(
 
 // 时间范围选项
 export type TimeRange = 'yesterday' | 'dayBeforeYesterday' | 1 | 7 | 14 | 30;
+const DEFAULT_TIME_RANGE: TimeRange = 1;
 
 function extractStringField(record: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
@@ -119,7 +120,7 @@ export function MonitorPage() {
   // 状态
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [timeRange, setTimeRange] = useState<TimeRange>(7);
+  const [timeRange, setTimeRange] = useState<TimeRange>(DEFAULT_TIME_RANGE);
   const [apiFilter, setApiFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [providerMap, setProviderMap] = useState<Record<string, string>>({});

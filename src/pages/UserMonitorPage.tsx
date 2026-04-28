@@ -58,6 +58,9 @@ ChartJS.register(
 
 type PortalRange = 'dayBeforeYesterday' | 'yesterday' | 1 | 7 | 30;
 type ChartMode = 'daily' | 'intraday';
+const DEFAULT_CHART_RANGE: PortalRange = 1;
+const DEFAULT_CHART_MODE: ChartMode = 'intraday';
+const DEFAULT_LOG_RANGE: PortalRange = 1;
 
 type DateWindow = {
   start: Date;
@@ -360,13 +363,13 @@ export function UserMonitorPage() {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
 
-  const [chartRange, setChartRange] = useState<PortalRange>(1);
-  const [chartMode, setChartMode] = useState<ChartMode>('intraday');
+  const [chartRange, setChartRange] = useState<PortalRange>(DEFAULT_CHART_RANGE);
+  const [chartMode, setChartMode] = useState<ChartMode>(DEFAULT_CHART_MODE);
   const [intradayDate, setIntradayDate] = useState<string | null>(null);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
 
-  const [logRange, setLogRange] = useState<PortalRange>(7);
+  const [logRange, setLogRange] = useState<PortalRange>(DEFAULT_LOG_RANGE);
   const [logPage, setLogPage] = useState(1);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logRows, setLogRows] = useState<PortalLogRow[]>([]);
@@ -855,7 +858,7 @@ export function UserMonitorPage() {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1 className={styles.pageTitle}>用户门户</h1>
-          <p className={styles.pageSubtitle}>Token 消耗监控和请求日志</p>
+          <p className={styles.pageSubtitle}>Token消耗监控</p>
         </div>
         <div className={styles.headerActions}>
           <Button
