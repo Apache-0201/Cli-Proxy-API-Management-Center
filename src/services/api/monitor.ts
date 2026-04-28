@@ -2,14 +2,20 @@
  * 监控中心相关 API
  */
 
+import axios from 'axios';
+import type { ApiError } from '@/types';
+import { computeApiUrl } from '@/utils/connection';
 import { apiClient } from './client';
 
 const MONITOR_TIMEOUT_MS = 60 * 1000;
+const PUBLIC_MONITOR_PREFIX = '/public/custom/monitor';
+const USER_MONITOR_API_BASE = 'http://192.168.200.104:8317';
 
 export interface MonitorTimeRangeQuery {
   time_range?: string;
   start_time?: string;
   end_time?: string;
+  api_key?: string;
   api_filter?: string;
 }
 
@@ -269,6 +275,53 @@ export interface MonitorRequestDetailsQuery {
   limit?: number;
 }
 
+function getPublicMonitorBase(): string {
+  return computeApiUrl(USER_MONITOR_API_BASE);
+}
+
+function extractPublicMonitorError(error: unknown): ApiError {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object';
+
+  if (axios.isAxiosError(error)) {
+    const responseData: unknown = error.response?.data;
+    const responseRecord = isRecord(responseData) ? responseData : null;
+    const message =
+      typeof responseRecord?.error === 'string'
+        ? responseRecord.error
+        : typeof responseRecord?.message === 'string'
+          ? responseRecord.message
+          : error.message || 'Request failed';
+    const apiError = new Error(message) as ApiError;
+    apiError.name = 'ApiError';
+    apiError.status = error.response?.status;
+    apiError.code = error.code;
+    apiError.details = responseData;
+    apiError.data = responseData;
+    return apiError;
+  }
+
+  const message = error instanceof Error ? error.message : 'Request failed';
+  const apiError = new Error(message) as ApiError;
+  apiError.name = 'ApiError';
+  return apiError;
+}
+
+async function getPublicMonitor<T>(path: string, params?: object): Promise<T> {
+  try {
+    const response = await axios.get<T>(
+      `${getPublicMonitorBase()}${PUBLIC_MONITOR_PREFIX}${path}`,
+      {
+        params,
+        timeout: MONITOR_TIMEOUT_MS,
+      }
+    );
+    return response.data;
+  } catch (error) {
+    throw extractPublicMonitorError(error);
+  }
+}
+
 export const monitorApi = {
   getRequestLogs: (params: MonitorRequestLogsQuery = {}) =>
     apiClient.get<MonitorRequestLogsResponse>('/custom/monitor/request-logs', {
@@ -349,4 +402,17 @@ export const monitorApi = {
       params,
       timeout: MONITOR_TIMEOUT_MS,
     }),
+};
+
+export const publicMonitorApi = {
+  getRequestLogs: (params: MonitorRequestLogsQuery = {}) =>
+    getPublicMonitor<MonitorRequestLogsResponse>('/request-logs', params),
+
+  getKpi: (params: MonitorTimeRangeQuery = {}) => getPublicMonitor<MonitorKpiData>('/kpi', params),
+
+  getDailyTrend: (params: MonitorTimeRangeQuery = {}) =>
+    getPublicMonitor<{ items: MonitorDailyTrendItem[] }>('/daily-trend', params),
+
+  getHourlyTokens: (params: MonitorTimeRangeQuery & { hours?: number } = {}) =>
+    getPublicMonitor<MonitorHourlyTokensData>('/hourly-tokens', params),
 };

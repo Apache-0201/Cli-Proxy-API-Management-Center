@@ -1,0 +1,1188 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Filler,
+  Legend,
+  LineController,
+  LineElement,
+  LinearScale,
+  PointElement,
+  Title,
+  Tooltip,
+  type ActiveElement,
+  type ChartData,
+  type ChartEvent,
+  type ChartOptions,
+  type TooltipItem,
+} from 'chart.js';
+import { Chart } from 'react-chartjs-2';
+import { Button } from '@/components/ui/Button';
+import {
+  IconActivity,
+  IconChartLine,
+  IconCheck,
+  IconRefreshCw,
+  IconTimer,
+  IconTrendingUp,
+} from '@/components/ui/icons';
+import {
+  type MonitorDailyTrendItem,
+  type MonitorHourlyTokensData,
+  type MonitorKpiData,
+  type MonitorRequestLogItem,
+  publicMonitorApi,
+} from '@/services/api';
+import { useNotificationStore, useThemeStore } from '@/stores';
+import type { Theme } from '@/types';
+import { formatCompactTokenNumber } from '@/utils/monitor';
+import styles from './UserMonitorPage.module.scss';
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  BarController,
+  LineController,
+  ArcElement,
+  Title,
+  Tooltip,
+  Legend,
+  Filler
+);
+
+type PortalRange = 'dayBeforeYesterday' | 'yesterday' | 1 | 7 | 30;
+type ChartMode = 'daily' | 'intraday';
+const DEFAULT_CHART_RANGE: PortalRange = 1;
+const DEFAULT_CHART_MODE: ChartMode = 'intraday';
+const DEFAULT_LOG_RANGE: PortalRange = 1;
+
+type DateWindow = {
+  start: Date;
+  end: Date;
+};
+
+type SummaryCard = {
+  id: string;
+  title: string;
+  accent: 'blue' | 'green' | 'orange' | 'slate';
+  value: number;
+  label: string;
+};
+
+type ChartPoint = {
+  key: string;
+  label: string;
+  title: string;
+  input: number;
+  output: number;
+  reasoning: number;
+  cached: number;
+  total: number;
+  requests?: number;
+  failed?: number;
+};
+
+type TokenChartDatum = number | [number, number];
+
+type PortalLogRow = {
+  id: string;
+  timestamp: string;
+  model: string;
+  failed: boolean;
+  input: number;
+  output: number;
+  cached: number;
+  firstTokenLatencyMs: number;
+};
+
+const STORAGE_KEY = 'cli-proxy-user-monitor-api-key';
+const LOG_PAGE_SIZE = 10;
+
+const EMPTY_KPI: MonitorKpiData = {
+  total_requests: 0,
+  success_requests: 0,
+  failed_requests: 0,
+  success_rate: 0,
+  total_tokens: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  reasoning_tokens: 0,
+  cached_tokens: 0,
+  avg_tpm: 0,
+  avg_rpm: 0,
+  avg_rpd: 0,
+};
+
+function startOfDay(date: Date): Date {
+  const value = new Date(date);
+  value.setHours(0, 0, 0, 0);
+  return value;
+}
+
+function endOfDay(date: Date): Date {
+  const value = new Date(date);
+  value.setHours(23, 59, 59, 999);
+  return value;
+}
+
+function addDays(date: Date, days: number): Date {
+  const value = new Date(date);
+  value.setDate(value.getDate() + days);
+  return value;
+}
+
+function getRangeWindow(range: PortalRange): DateWindow {
+  const now = new Date();
+  if (range === 'dayBeforeYesterday') {
+    const day = addDays(now, -2);
+    return { start: startOfDay(day), end: endOfDay(day) };
+  }
+  if (range === 'yesterday') {
+    const day = addDays(now, -1);
+    return { start: startOfDay(day), end: endOfDay(day) };
+  }
+  if (range === 1) {
+    return { start: startOfDay(now), end: now };
+  }
+  return { start: startOfDay(addDays(now, -(range - 1))), end: now };
+}
+
+function getYearWindow(): DateWindow {
+  const now = new Date();
+  return { start: startOfDay(addDays(now, -364)), end: now };
+}
+
+function getDateWindow(dateKey: string): DateWindow {
+  const date = new Date(`${dateKey}T00:00:00`);
+  return { start: startOfDay(date), end: endOfDay(date) };
+}
+
+function toMonitorWindowParams(window: DateWindow) {
+  return {
+    start_time: window.start.toISOString(),
+    end_time: window.end.toISOString(),
+  };
+}
+
+function formatDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${month}-${day}`;
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hour = String(date.getHours()).padStart(2, '0');
+  const minute = String(date.getMinutes()).padStart(2, '0');
+  const second = String(date.getSeconds()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
+function formatDateRange(window: DateWindow): string {
+  return `${formatDate(window.start)} ~ ${formatDate(window.end)}`;
+}
+
+function formatFullDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatFullDateRange(window: DateWindow): string {
+  return `${formatFullDate(window.start)} ~ ${formatFullDate(window.end)}`;
+}
+
+function formatRangeLabel(range: PortalRange): string {
+  if (range === 'dayBeforeYesterday') return '前天';
+  if (range === 'yesterday') return '昨天';
+  if (range === 1) return '今天';
+  return `${range}天`;
+}
+
+function formatFullRangeLabel(range: PortalRange): string {
+  if (range === 1) return '今日';
+  if (range === 'yesterday') return '昨日';
+  if (range === 'dayBeforeYesterday') return '前日';
+  return `${range}日`;
+}
+
+function formatHourLabel(value: string, includeDate: boolean): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const hour = String(date.getHours()).padStart(2, '0');
+  if (!includeDate) return `${hour}:00`;
+  return `${formatDate(date)} ${hour}:00`;
+}
+
+function formatLatency(ms: number): string {
+  if (!ms || ms <= 0) return '-';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function maskPortalKey(key: string): string {
+  const trimmed = key.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= 10) return `${trimmed.slice(0, 2)}******${trimmed.slice(-2)}`;
+  const prefixLength = trimmed.startsWith('sk-') ? 3 : 4;
+  return `${trimmed.slice(0, prefixLength)}*****-${trimmed.slice(-4)}`;
+}
+
+function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output'>): number {
+  return point.input + point.output;
+}
+
+function cachedOverlayRange(
+  point: Pick<ChartPoint, 'input' | 'output' | 'cached'>
+): [number, number] {
+  const total = visibleTokenTotal(point);
+  const cappedCached = Math.min(point.cached, total);
+  return [total - cappedCached, total];
+}
+
+function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): ChartPoint[] {
+  const byDate = new Map(items.map((item) => [item.date, item]));
+  const points: ChartPoint[] = [];
+
+  for (let day = startOfDay(window.start); day <= window.end; day = addDays(day, 1)) {
+    const dateKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const item = byDate.get(dateKey);
+    const input = item?.input_tokens || 0;
+    const output = item?.output_tokens || 0;
+    const cached = item?.cached_tokens || 0;
+    points.push({
+      key: dateKey,
+      label: formatDate(day),
+      title: dateKey,
+      input,
+      output,
+      reasoning: item?.reasoning_tokens || 0,
+      cached,
+      total: input + output,
+      requests: item?.requests || 0,
+      failed: item?.failed_requests || 0,
+    });
+  }
+
+  return points;
+}
+
+function makeHourlyPoints(hoursData: MonitorHourlyTokensData, includeDate: boolean): ChartPoint[] {
+  return (hoursData.hours || []).map((hour, index) => ({
+    key: hour,
+    label: formatHourLabel(hour, includeDate),
+    title: formatHourLabel(hour, true),
+    input: hoursData.input_tokens[index] || 0,
+    output: hoursData.output_tokens[index] || 0,
+    reasoning: hoursData.reasoning_tokens[index] || 0,
+    cached: hoursData.cached_tokens[index] || 0,
+    total: (hoursData.input_tokens[index] || 0) + (hoursData.output_tokens[index] || 0),
+  }));
+}
+
+function toLogRow(item: MonitorRequestLogItem, index: number): PortalLogRow {
+  return {
+    id: `${item.timestamp}-${item.model}-${index}`,
+    timestamp: item.timestamp,
+    model: item.model || '-',
+    failed: item.failed,
+    input: item.input_tokens || 0,
+    output: item.output_tokens || 0,
+    cached: item.cached_tokens || 0,
+    firstTokenLatencyMs: item.first_token_latency_ms || 0,
+  };
+}
+
+function renderSummaryIcon(cardId: string) {
+  if (cardId === 'today') return <IconTimer size={14} />;
+  if (cardId === 'seven') return <IconChartLine size={14} />;
+  if (cardId === 'thirty') return <IconTrendingUp size={14} />;
+  return <IconActivity size={14} />;
+}
+
+function IconSun({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </svg>
+  );
+}
+
+const THEME_OPTIONS: Array<{ value: Theme; label: string }> = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'white', label: '纯白' },
+  { value: 'dark', label: '深色' },
+];
+
+export function UserMonitorPage() {
+  const theme = useThemeStore((state) => state.theme);
+  const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const setTheme = useThemeStore((state) => state.setTheme);
+  const isDark = resolvedTheme === 'dark';
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const [inputKey, setInputKey] = useState('');
+  const [boundKey, setBoundKey] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
+  const [portalError, setPortalError] = useState('');
+  const [bindingLoading, setBindingLoading] = useState(false);
+  const [refreshSeed, setRefreshSeed] = useState(0);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
+
+  const [chartRange, setChartRange] = useState<PortalRange>(DEFAULT_CHART_RANGE);
+  const [chartMode, setChartMode] = useState<ChartMode>(DEFAULT_CHART_MODE);
+  const [intradayDate, setIntradayDate] = useState<string | null>(null);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
+
+  const [logRange, setLogRange] = useState<PortalRange>(DEFAULT_LOG_RANGE);
+  const [logPage, setLogPage] = useState(1);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logRows, setLogRows] = useState<PortalLogRow[]>([]);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logTotalPages, setLogTotalPages] = useState(0);
+  const [logKpi, setLogKpi] = useState<MonitorKpiData>(EMPTY_KPI);
+
+  const currentKeyLabel = maskPortalKey(boundKey);
+
+  const resetData = useCallback(() => {
+    setSummaryCards([]);
+    setChartPoints([]);
+    setLogRows([]);
+    setLogTotal(0);
+    setLogTotalPages(0);
+    setLogKpi(EMPTY_KPI);
+  }, []);
+
+  const clearInvalidBoundKey = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setBoundKey('');
+    resetData();
+  }, [resetData]);
+
+  const handleBind = async () => {
+    const nextKey = inputKey.trim();
+    if (!nextKey) {
+      setPortalError('请输入 API key。');
+      return;
+    }
+
+    setBindingLoading(true);
+    setPortalError('');
+    try {
+      await publicMonitorApi.getKpi({
+        ...toMonitorWindowParams(getRangeWindow(1)),
+        api_key: nextKey,
+      });
+      localStorage.setItem(STORAGE_KEY, nextKey);
+      setBoundKey(nextKey);
+      setInputKey('');
+      setRefreshSeed((value) => value + 1);
+      showNotification('key 绑定成功，数据已刷新。', 'success');
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      const message =
+        status === 404
+          ? 'key 不存在，请确认输入的是已分配 key。'
+          : err instanceof Error
+            ? err.message
+            : '绑定失败';
+      setPortalError(message);
+      showNotification(`绑定失败：${message}`, 'error');
+    } finally {
+      setBindingLoading(false);
+    }
+  };
+
+  const handleUnbind = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    setBoundKey('');
+    setPortalError('');
+    resetData();
+    showNotification('已解绑当前 key。', 'success');
+  };
+
+  const handleRefresh = () => {
+    if (!boundKey) {
+      setPortalError('请先绑定 API key。');
+      return;
+    }
+    setRefreshSeed((value) => value + 1);
+  };
+
+  const handleThemeSelect = (nextTheme: Theme) => {
+    setTheme(nextTheme);
+    setThemeMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!themeMenuRef.current?.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setThemeMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!boundKey) {
+      resetData();
+      return;
+    }
+
+    let cancelled = false;
+    setSummaryLoading(true);
+
+    const today = getRangeWindow(1);
+    const sevenDays = getRangeWindow(7);
+    const thirtyDays = getRangeWindow(30);
+    const year = getYearWindow();
+
+    Promise.all([
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(today), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(sevenDays), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(thirtyDays), api_key: boundKey }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(year), api_key: boundKey }),
+    ])
+      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi]) => {
+        if (cancelled) return;
+        setSummaryCards([
+          {
+            id: 'today',
+            title: '今日消耗',
+            accent: 'blue',
+            value: todayKpi.total_tokens,
+            label: formatDateRange(today),
+          },
+          {
+            id: 'seven',
+            title: '近 7 天消耗',
+            accent: 'green',
+            value: sevenKpi.total_tokens,
+            label: formatDateRange(sevenDays),
+          },
+          {
+            id: 'thirty',
+            title: '近 30 天消耗',
+            accent: 'orange',
+            value: thirtyKpi.total_tokens,
+            label: formatDateRange(thirtyDays),
+          },
+          {
+            id: 'year',
+            title: '累计消耗（近一年）',
+            accent: 'slate',
+            value: yearKpi.total_tokens,
+            label: formatFullDateRange(year),
+          },
+        ]);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '汇总数据加载失败';
+        if (status === 404) clearInvalidBoundKey();
+        setPortalError(message);
+        setSummaryCards([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSummaryLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, clearInvalidBoundKey, refreshSeed, resetData]);
+
+  useEffect(() => {
+    if (!boundKey) {
+      setChartPoints([]);
+      return;
+    }
+
+    let cancelled = false;
+    setChartLoading(true);
+
+    const loadChart = async () => {
+      const activeChartWindow = getRangeWindow(chartRange);
+      if (chartMode === 'daily' || chartRange === 30) {
+        const response = await publicMonitorApi.getDailyTrend({
+          ...toMonitorWindowParams(activeChartWindow),
+          api_key: boundKey,
+        });
+        return makeDailyPoints(response.items || [], activeChartWindow);
+      }
+
+      const intradayWindow = intradayDate ? getDateWindow(intradayDate) : activeChartWindow;
+      const hours = chartRange === 7 && !intradayDate ? 168 : 24;
+      const response = await publicMonitorApi.getHourlyTokens({
+        ...toMonitorWindowParams(intradayWindow),
+        hours,
+        api_key: boundKey,
+      });
+      return makeHourlyPoints(response, chartRange === 7 && !intradayDate);
+    };
+
+    loadChart()
+      .then((points) => {
+        if (!cancelled) setChartPoints(points);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '历史消耗加载失败';
+        if (status === 404) clearInvalidBoundKey();
+        setPortalError(message);
+        setChartPoints([]);
+      })
+      .finally(() => {
+        if (!cancelled) setChartLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, chartMode, chartRange, clearInvalidBoundKey, intradayDate, refreshSeed]);
+
+  useEffect(() => {
+    if (!boundKey) {
+      setLogRows([]);
+      setLogTotal(0);
+      setLogTotalPages(0);
+      setLogKpi(EMPTY_KPI);
+      return;
+    }
+
+    let cancelled = false;
+    setLogsLoading(true);
+    const activeLogWindow = getRangeWindow(logRange);
+
+    Promise.all([
+      publicMonitorApi.getRequestLogs({
+        ...toMonitorWindowParams(activeLogWindow),
+        api_key: boundKey,
+        page: logPage,
+        page_size: LOG_PAGE_SIZE,
+      }),
+      publicMonitorApi.getKpi({ ...toMonitorWindowParams(activeLogWindow), api_key: boundKey }),
+    ])
+      .then(([logsResp, kpiResp]) => {
+        if (cancelled) return;
+        setLogRows((logsResp.items || []).map(toLogRow));
+        setLogTotal(logsResp.total || 0);
+        setLogTotalPages(logsResp.total_pages || 0);
+        setLogKpi(kpiResp);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前绑定 key 不存在或已被移除，请重新绑定。'
+            : err instanceof Error
+              ? err.message
+              : '请求日志加载失败';
+        if (status === 404) clearInvalidBoundKey();
+        setPortalError(message);
+        setLogRows([]);
+        setLogTotal(0);
+        setLogTotalPages(0);
+        setLogKpi(EMPTY_KPI);
+      })
+      .finally(() => {
+        if (!cancelled) setLogsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, clearInvalidBoundKey, logPage, logRange, refreshSeed]);
+
+  const chartData = useMemo<ChartData<'bar' | 'line', TokenChartDatum[], string>>(
+    () => ({
+      labels: chartPoints.map((point) => point.label),
+      datasets: [
+        {
+          type: 'line' as const,
+          label: '总 Token',
+          data: chartPoints.map((point) => point.total),
+          borderColor: '#1479ff',
+          backgroundColor: '#ffffff',
+          borderWidth: 2,
+          tension: 0.36,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          pointBorderColor: '#1479ff',
+          pointBackgroundColor: '#ffffff',
+          pointBorderWidth: 2,
+          yAxisID: 'yTotal',
+          order: 1,
+        },
+        {
+          type: 'bar' as const,
+          label: '输入',
+          data: chartPoints.map((point) => point.input),
+          backgroundColor: '#1d7af3',
+          borderColor: '#1d7af3',
+          borderWidth: 0,
+          borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 3,
+        },
+        {
+          type: 'bar' as const,
+          label: '输出',
+          data: chartPoints.map((point) => point.output),
+          backgroundColor: '#18a765',
+          borderColor: '#18a765',
+          borderWidth: 0,
+          borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 3,
+        },
+        {
+          type: 'bar' as const,
+          label: '缓存',
+          data: chartPoints.map(cachedOverlayRange),
+          backgroundColor: '#ff832b',
+          borderColor: '#ff832b',
+          borderWidth: 0,
+          borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
+          borderSkipped: false,
+          grouped: false,
+          yAxisID: 'y',
+          order: 2,
+        },
+      ],
+    }),
+    [chartPoints]
+  );
+
+  const chartSuggestedMax = useMemo(() => {
+    const maxValue = Math.max(0, ...chartPoints.map(visibleTokenTotal));
+    return maxValue > 0 ? maxValue * 1.12 : undefined;
+  }, [chartPoints]);
+
+  const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: 'index',
+        intersect: false,
+      },
+      onClick: (_event: ChartEvent, elements: ActiveElement[]) => {
+        if (chartMode !== 'daily' || elements.length === 0) return;
+        const point = chartPoints[elements[0].index];
+        if (!point) return;
+        setIntradayDate(point.key);
+        setChartMode('intraday');
+      },
+      plugins: {
+        legend: {
+          display: true,
+          position: 'bottom',
+          labels: {
+            color: isDark ? '#a7b1c2' : '#667085',
+            usePointStyle: true,
+            boxWidth: 9,
+            boxHeight: 9,
+            padding: 18,
+          },
+        },
+        tooltip: {
+          backgroundColor: isDark ? '#202938' : '#ffffff',
+          titleColor: isDark ? '#f8fafc' : '#101828',
+          bodyColor: isDark ? '#d7deea' : '#344054',
+          borderColor: isDark ? '#3b4657' : '#d9e2ef',
+          borderWidth: 1,
+          padding: 12,
+          callbacks: {
+            title: (items: TooltipItem<'bar' | 'line'>[]) => {
+              const point = chartPoints[items[0]?.dataIndex ?? 0];
+              return point?.title || '';
+            },
+            label: (context: TooltipItem<'bar' | 'line'>) => {
+              const label = context.dataset.label || '';
+              const point = chartPoints[context.dataIndex];
+              const value =
+                label === '总 Token'
+                  ? point?.total || 0
+                  : label === '输入'
+                    ? point?.input || 0
+                    : label === '输出'
+                      ? point?.output || 0
+                      : point?.cached || 0;
+              return `${label}: ${formatCompactTokenNumber(value)}`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          grid: {
+            display: false,
+          },
+          ticks: {
+            color: isDark ? '#a7b1c2' : '#667085',
+            maxRotation:
+              chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 48 : 0,
+            autoSkip: true,
+            maxTicksLimit:
+              chartRange === 30 || (chartMode === 'intraday' && chartRange === 7) ? 12 : 16,
+          },
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          suggestedMax: chartSuggestedMax,
+          grid: {
+            color: isDark ? 'rgba(167, 177, 194, 0.14)' : 'rgba(102, 112, 133, 0.18)',
+          },
+          ticks: {
+            color: isDark ? '#a7b1c2' : '#667085',
+            callback: (value) => formatCompactTokenNumber(Number(value)),
+          },
+          title: {
+            display: true,
+            text: 'Token 数量',
+            color: isDark ? '#a7b1c2' : '#667085',
+          },
+        },
+        yTotal: {
+          stacked: false,
+          display: false,
+          beginAtZero: true,
+          suggestedMax: chartSuggestedMax,
+          grid: {
+            drawOnChartArea: false,
+          },
+        },
+      },
+    }),
+    [chartMode, chartPoints, chartRange, chartSuggestedMax, isDark]
+  );
+
+  const chartSubtitle = useMemo(() => {
+    if (!boundKey) return '绑定 key 后展示按输入、输出与缓存命中的 Token 消耗。';
+    if (chartMode === 'intraday') {
+      if (intradayDate) return `${intradayDate} · Intraday`;
+      return `${formatFullRangeLabel(chartRange)} · Intraday`;
+    }
+    return `${formatFullRangeLabel(chartRange)} · Daily`;
+  }, [boundKey, chartMode, chartRange, intradayDate]);
+
+  const pageNumbers = useMemo(() => {
+    if (logTotalPages <= 0) return [];
+    const start = Math.max(1, logPage - 1);
+    const end = Math.min(logTotalPages, start + 2);
+    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  }, [logPage, logTotalPages]);
+
+  const canUseIntraday = chartRange !== 30;
+  const busy = bindingLoading || summaryLoading || chartLoading || logsLoading;
+  const showLogLoadingRow = logsLoading && logRows.length === 0;
+  const showLogEmptyRow = !logsLoading && logRows.length === 0;
+  const showLogLoadingOverlay = logsLoading && logRows.length > 0;
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.pageTitle}>用户门户</h1>
+          <p className={styles.pageSubtitle}>Token消耗监控</p>
+        </div>
+        <div className={styles.headerActions}>
+          <Button
+            className={styles.portalIconButton}
+            variant="ghost"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={!boundKey || busy}
+            title="刷新数据"
+            aria-label="刷新数据"
+          >
+            <IconRefreshCw size={18} />
+          </Button>
+          <div className={styles.themeMenu} ref={themeMenuRef}>
+            <Button
+              className={styles.portalIconButton}
+              variant="ghost"
+              size="sm"
+              onClick={() => setThemeMenuOpen((value) => !value)}
+              title="切换主题"
+              aria-label="切换主题"
+              aria-haspopup="menu"
+              aria-expanded={themeMenuOpen}
+            >
+              <IconSun />
+            </Button>
+            {themeMenuOpen ? (
+              <div className={styles.themePopover} role="menu" aria-label="切换主题">
+                {THEME_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`${styles.themeOption} ${
+                      theme === option.value ? styles.activeThemeOption : ''
+                    }`}
+                    onClick={() => handleThemeSelect(option.value)}
+                    role="menuitemradio"
+                    aria-checked={theme === option.value}
+                  >
+                    <span>{option.label}</span>
+                    {theme === option.value ? <span>✓</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <section className={styles.filters}>
+        <div className={styles.filterGroup}>
+          <span className={styles.filterLabel}>Codex Token key</span>
+          {boundKey ? (
+            <div className={styles.boundKeyControls}>
+              <div className={styles.currentKey}>
+                <span className={styles.statusIcon}>
+                  <IconCheck size={16} />
+                </span>
+                <span title={boundKey}>当前 key: {currentKeyLabel}</span>
+              </div>
+              <Button
+                className={styles.portalButton}
+                variant="secondary"
+                onClick={handleUnbind}
+                disabled={bindingLoading}
+              >
+                解绑
+              </Button>
+            </div>
+          ) : (
+            <div className={styles.bindControls}>
+              <input
+                className={styles.keyInput}
+                type="password"
+                placeholder="请输入 API key"
+                value={inputKey}
+                onChange={(event) => setInputKey(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void handleBind();
+                }}
+              />
+              <Button className={styles.portalButton} onClick={handleBind} loading={bindingLoading}>
+                绑定
+              </Button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {portalError && <div className={styles.errorBox}>{portalError}</div>}
+
+      <section className={styles.summaryGrid}>
+        {(summaryCards.length > 0
+          ? summaryCards
+          : [
+              {
+                id: 'today',
+                title: '今日消耗',
+                accent: 'blue' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(1)),
+              },
+              {
+                id: 'seven',
+                title: '近 7 天消耗',
+                accent: 'green' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(7)),
+              },
+              {
+                id: 'thirty',
+                title: '近 30 天消耗',
+                accent: 'orange' as const,
+                value: 0,
+                label: formatDateRange(getRangeWindow(30)),
+              },
+              {
+                id: 'year',
+                title: '累计消耗（近一年）',
+                accent: 'slate' as const,
+                value: 0,
+                label: formatFullDateRange(getYearWindow()),
+              },
+            ]
+        ).map((card) => (
+          <article
+            className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
+            key={card.id}
+          >
+            <div className={styles.summaryCardTop}>
+              <span>{card.title}</span>
+              <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
+            </div>
+            <strong>{summaryLoading ? '--' : formatCompactTokenNumber(card.value)}</strong>
+            <small>{card.label}</small>
+          </article>
+        ))}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h2>历史 Token 消耗</h2>
+            <p>{chartSubtitle}</p>
+          </div>
+          <div className={styles.segmentGroups}>
+            <div className={styles.segment}>
+              {(['dayBeforeYesterday', 'yesterday', 1, 7, 30] as PortalRange[]).map((range) => (
+                <button
+                  key={String(range)}
+                  type="button"
+                  className={chartRange === range ? styles.active : ''}
+                  onClick={() => {
+                    setChartRange(range);
+                    setIntradayDate(null);
+                    if (range === 30) setChartMode('daily');
+                  }}
+                >
+                  {formatRangeLabel(range)}
+                </button>
+              ))}
+            </div>
+            <div className={styles.segment}>
+              <button
+                type="button"
+                className={chartMode === 'daily' ? styles.active : ''}
+                onClick={() => {
+                  setIntradayDate(null);
+                  setChartMode('daily');
+                }}
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                className={chartMode === 'intraday' ? styles.active : ''}
+                disabled={!canUseIntraday}
+                onClick={() => setChartMode('intraday')}
+              >
+                IntraDaily
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.chartWrap}>
+          {chartLoading ? (
+            <div className={styles.emptyState}>加载中...</div>
+          ) : chartPoints.length === 0 ||
+            chartPoints.every((point) => visibleTokenTotal(point) === 0) ? (
+            <div className={styles.emptyState}>
+              {boundKey ? '暂无消耗数据' : '请先绑定 API key'}
+            </div>
+          ) : (
+            <Chart type="bar" data={chartData} options={chartOptions} />
+          )}
+        </div>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h2>请求日志</h2>
+            <p>
+              {formatRangeLabel(logRange)} · {logTotal.toLocaleString('zh-CN')}条请求 ·{' '}
+              {formatCompactTokenNumber(logKpi.input_tokens)}输入 ·{' '}
+              {formatCompactTokenNumber(logKpi.output_tokens)}输出 ·{' '}
+              {formatCompactTokenNumber(logKpi.cached_tokens)}缓存命中
+            </p>
+          </div>
+          <div className={styles.segment}>
+            {(['dayBeforeYesterday', 'yesterday', 1, 7] as PortalRange[]).map((range) => (
+              <button
+                key={String(range)}
+                type="button"
+                className={logRange === range ? styles.active : ''}
+                onClick={() => {
+                  setLogRange(range);
+                  setLogPage(1);
+                }}
+              >
+                {formatRangeLabel(range)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          className={`${styles.tableScroller} ${showLogLoadingOverlay ? styles.loading : ''}`}
+          aria-busy={logsLoading}
+        >
+          <table className={styles.logTable}>
+            <thead>
+              <tr>
+                <th>请求时间</th>
+                <th>模型</th>
+                <th>状态</th>
+                <th>输入</th>
+                <th>输出</th>
+                <th>缓存</th>
+                <th>首字耗时</th>
+              </tr>
+            </thead>
+            <tbody>
+              {showLogLoadingRow ? (
+                <tr>
+                  <td colSpan={7} className={styles.tableEmpty}>
+                    加载中...
+                  </td>
+                </tr>
+              ) : showLogEmptyRow ? (
+                <tr>
+                  <td colSpan={7} className={styles.tableEmpty}>
+                    {boundKey ? '暂无请求日志' : '请先绑定 API key'}
+                  </td>
+                </tr>
+              ) : (
+                logRows.map((row) => (
+                  <tr key={row.id}>
+                    <td>{formatDateTime(row.timestamp)}</td>
+                    <td title={row.model}>{row.model}</td>
+                    <td>
+                      <span
+                        className={`${styles.statusPill} ${row.failed ? styles.failed : styles.success}`}
+                      >
+                        {row.failed ? '失败' : '成功'}
+                      </span>
+                    </td>
+                    <td>{formatCompactTokenNumber(row.input)}</td>
+                    <td>{formatCompactTokenNumber(row.output)}</td>
+                    <td>{formatCompactTokenNumber(row.cached)}</td>
+                    <td>{formatLatency(row.firstTokenLatencyMs)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          {showLogLoadingOverlay && <div className={styles.tableLoadingOverlay}>加载中...</div>}
+        </div>
+
+        {logTotalPages > 0 && (
+          <div className={styles.pagination}>
+            <button type="button" disabled={logPage <= 1} onClick={() => setLogPage(1)}>
+              首页
+            </button>
+            <button
+              type="button"
+              disabled={logPage <= 1}
+              onClick={() => setLogPage((value) => Math.max(1, value - 1))}
+            >
+              上一页
+            </button>
+            {pageNumbers[0] > 1 && <span>...</span>}
+            {pageNumbers.map((page) => (
+              <button
+                key={page}
+                type="button"
+                className={page === logPage ? styles.active : ''}
+                onClick={() => setLogPage(page)}
+              >
+                {page}
+              </button>
+            ))}
+            {pageNumbers[pageNumbers.length - 1] < logTotalPages && <span>...</span>}
+            <button
+              type="button"
+              disabled={logPage >= logTotalPages}
+              onClick={() => setLogPage((value) => Math.min(logTotalPages, value + 1))}
+            >
+              下一页
+            </button>
+            <button
+              type="button"
+              disabled={logPage >= logTotalPages}
+              onClick={() => setLogPage(logTotalPages)}
+            >
+              末页
+            </button>
+            <span className={styles.pageMeta}>
+              共 {logTotalPages.toLocaleString('zh-CN')} 页，{logTotal.toLocaleString('zh-CN')} 条
+            </span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
