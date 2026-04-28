@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArcElement,
   BarController,
@@ -37,6 +37,7 @@ import {
   publicMonitorApi,
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
+import type { Theme } from '@/types';
 import { formatCompactTokenNumber } from '@/utils/monitor';
 import styles from './UserMonitorPage.module.scss';
 
@@ -307,16 +308,54 @@ function renderSummaryIcon(cardId: string) {
   return <IconActivity size={14} />;
 }
 
+function IconSun({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </svg>
+  );
+}
+
+const THEME_OPTIONS: Array<{ value: Theme; label: string }> = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'white', label: '纯白' },
+  { value: 'dark', label: '深色' },
+];
+
 export function UserMonitorPage() {
+  const theme = useThemeStore((state) => state.theme);
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const setTheme = useThemeStore((state) => state.setTheme);
   const isDark = resolvedTheme === 'dark';
   const showNotification = useNotificationStore((state) => state.showNotification);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [inputKey, setInputKey] = useState('');
   const [boundKey, setBoundKey] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
   const [portalError, setPortalError] = useState('');
   const [bindingLoading, setBindingLoading] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
 
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
@@ -401,6 +440,35 @@ export function UserMonitorPage() {
     }
     setRefreshSeed((value) => value + 1);
   };
+
+  const handleThemeSelect = (nextTheme: Theme) => {
+    setTheme(nextTheme);
+    setThemeMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!themeMenuRef.current?.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setThemeMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [themeMenuOpen]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -789,15 +857,52 @@ export function UserMonitorPage() {
           <h1 className={styles.pageTitle}>用户门户</h1>
           <p className={styles.pageSubtitle}>Token 消耗监控和请求日志</p>
         </div>
-        <Button
-          className={styles.portalButton}
-          variant="secondary"
-          onClick={handleRefresh}
-          disabled={!boundKey || busy}
-        >
-          <IconRefreshCw size={16} />
-          刷新
-        </Button>
+        <div className={styles.headerActions}>
+          <Button
+            className={styles.portalIconButton}
+            variant="ghost"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={!boundKey || busy}
+            title="刷新数据"
+            aria-label="刷新数据"
+          >
+            <IconRefreshCw size={18} />
+          </Button>
+          <div className={styles.themeMenu} ref={themeMenuRef}>
+            <Button
+              className={styles.portalIconButton}
+              variant="ghost"
+              size="sm"
+              onClick={() => setThemeMenuOpen((value) => !value)}
+              title="切换主题"
+              aria-label="切换主题"
+              aria-haspopup="menu"
+              aria-expanded={themeMenuOpen}
+            >
+              <IconSun />
+            </Button>
+            {themeMenuOpen ? (
+              <div className={styles.themePopover} role="menu" aria-label="切换主题">
+                {THEME_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`${styles.themeOption} ${
+                      theme === option.value ? styles.activeThemeOption : ''
+                    }`}
+                    onClick={() => handleThemeSelect(option.value)}
+                    role="menuitemradio"
+                    aria-checked={theme === option.value}
+                  >
+                    <span>{option.label}</span>
+                    {theme === option.value ? <span>✓</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
 
       <section className={styles.filters}>
@@ -962,7 +1067,7 @@ export function UserMonitorPage() {
             </p>
           </div>
           <div className={styles.segment}>
-            {(['dayBeforeYesterday', 'yesterday', 1, 7, 30] as PortalRange[]).map((range) => (
+            {(['dayBeforeYesterday', 'yesterday', 1, 7] as PortalRange[]).map((range) => (
               <button
                 key={String(range)}
                 type="button"

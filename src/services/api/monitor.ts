@@ -4,11 +4,12 @@
 
 import axios from 'axios';
 import type { ApiError } from '@/types';
-import { computeApiUrl, detectApiBaseFromLocation } from '@/utils/connection';
+import { computeApiUrl } from '@/utils/connection';
 import { apiClient } from './client';
 
 const MONITOR_TIMEOUT_MS = 60 * 1000;
 const PUBLIC_MONITOR_PREFIX = '/public/custom/monitor';
+const USER_MONITOR_API_BASE = 'http://192.168.200.104:8317';
 
 export interface MonitorTimeRangeQuery {
   time_range?: string;
@@ -273,7 +274,7 @@ export interface MonitorRequestDetailsQuery {
 }
 
 function getPublicMonitorBase(): string {
-  return computeApiUrl(detectApiBaseFromLocation());
+  return computeApiUrl(USER_MONITOR_API_BASE);
 }
 
 function extractPublicMonitorError(error: unknown): ApiError {
