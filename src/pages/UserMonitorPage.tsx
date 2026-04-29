@@ -115,6 +115,8 @@ type PortalQuotaWindow = {
   resetLabel: string;
 };
 
+type PortalQuotaLevel = 'high' | 'medium' | 'low' | 'unknown';
+
 type PortalQuota = {
   planLabel: string | null;
   windows: PortalQuotaWindow[];
@@ -228,6 +230,13 @@ function buildPortalQuota(payload: CodexUsagePayload): PortalQuota | null {
 
 function formatQuotaPercent(value: number | null): string {
   return value === null ? '--' : `${Math.round(value)}%`;
+}
+
+function getQuotaLevel(value: number | null): PortalQuotaLevel {
+  if (value === null) return 'unknown';
+  if (value >= 80) return 'high';
+  if (value >= 50) return 'medium';
+  return 'low';
 }
 
 function normalizePortalKeyInput(value: string): string {
@@ -1148,9 +1157,13 @@ export function UserMonitorPage() {
             ) : null}
 
             {quota?.windows.length ? (
-              <div className={styles.quotaRows}>
+              <div className={styles.quotaRows} data-quota-count={quota.windows.length}>
                 {quota.windows.map((window) => (
-                  <div className={styles.quotaRow} key={window.id}>
+                  <div
+                    className={styles.quotaRow}
+                    data-quota-level={getQuotaLevel(window.remainingPercent)}
+                    key={window.id}
+                  >
                     <div className={styles.quotaRowHeader}>
                       <span className={styles.quotaName}>{window.label}</span>
                       <span className={styles.quotaMeta}>
