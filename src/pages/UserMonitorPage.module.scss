@@ -138,8 +138,8 @@
 
 .filters {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--border-color);
@@ -265,6 +265,108 @@
       flex: 0 0 auto;
     }
   }
+}
+
+.quotaPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px dashed color-mix(in srgb, var(--border-color) 82%, transparent);
+
+  &[aria-busy='true'] {
+    opacity: 0.78;
+  }
+}
+
+.quotaPlan {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.2;
+
+  strong {
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+
+.quotaRows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+
+  @include mobile {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+.quotaRow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quotaRowHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.quotaName {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quotaMeta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  strong {
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 800;
+  }
+}
+
+.quotaTrack {
+  height: 8px;
+  border-radius: $radius-full;
+  background: color-mix(in srgb, var(--border-color) 62%, transparent);
+  overflow: hidden;
+}
+
+.quotaFill {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: #19c37d;
+  transition: width $transition-normal;
+}
+
+.quotaMessage {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .errorBox {

@@ -43,8 +43,9 @@ import {
   publicMonitorApi,
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
-import type { Theme } from '@/types';
+import type { CodexRateLimitInfo, CodexUsagePayload, CodexUsageWindow, Theme } from '@/types';
 import { formatCompactTokenNumber } from '@/utils/monitor';
+import { formatCodexResetLabel, normalizeNumberValue, normalizePlanType } from '@/utils/quota';
 import styles from './UserMonitorPage.module.scss';
 
 ChartJS.register(
@@ -107,10 +108,24 @@ type PortalLogRow = {
   firstTokenLatencyMs: number;
 };
 
+type PortalQuotaWindow = {
+  id: 'five-hour' | 'weekly';
+  label: string;
+  remainingPercent: number | null;
+  resetLabel: string;
+};
+
+type PortalQuota = {
+  planLabel: string | null;
+  windows: PortalQuotaWindow[];
+};
+
 const STORAGE_KEY = 'cli-proxy-user-monitor-api-key';
 const LOG_PAGE_SIZE = 10;
 const AUTO_REFRESH_MS = 30 * 60 * 1000;
 const BIND_TIMEOUT_MS = 10 * 1000;
+const FIVE_HOUR_SECONDS = 18000;
+const WEEK_SECONDS = 604800;
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -126,6 +141,94 @@ const EMPTY_KPI: MonitorKpiData = {
   avg_rpm: 0,
   avg_rpd: 0,
 };
+
+function formatQuotaPlanLabel(value: unknown): string | null {
+  const normalized = normalizePlanType(value);
+  if (!normalized) return null;
+  const planLabels: Record<string, string> = {
+    pro: 'Pro',
+    plus: 'Plus',
+    team: 'Team',
+    free: 'Free',
+  };
+  return planLabels[normalized] ?? normalized.slice(0, 1).toUpperCase() + normalized.slice(1);
+}
+
+function getCodexWindowSeconds(window?: CodexUsageWindow | null): number | null {
+  if (!window) return null;
+  return normalizeNumberValue(window.limit_window_seconds ?? window.limitWindowSeconds);
+}
+
+function pickCodexQuotaWindows(
+  limitInfo?: CodexRateLimitInfo | null
+): { fiveHourWindow: CodexUsageWindow | null; weeklyWindow: CodexUsageWindow | null } {
+  const primaryWindow = limitInfo?.primary_window ?? limitInfo?.primaryWindow ?? null;
+  const secondaryWindow = limitInfo?.secondary_window ?? limitInfo?.secondaryWindow ?? null;
+  const rawWindows = [primaryWindow, secondaryWindow];
+
+  let fiveHourWindow: CodexUsageWindow | null = null;
+  let weeklyWindow: CodexUsageWindow | null = null;
+
+  for (const window of rawWindows) {
+    const seconds = getCodexWindowSeconds(window);
+    if (seconds === FIVE_HOUR_SECONDS && !fiveHourWindow) {
+      fiveHourWindow = window;
+    } else if (seconds === WEEK_SECONDS && !weeklyWindow) {
+      weeklyWindow = window;
+    }
+  }
+
+  if (!fiveHourWindow && primaryWindow && primaryWindow !== weeklyWindow) {
+    fiveHourWindow = primaryWindow;
+  }
+  if (!weeklyWindow && secondaryWindow && secondaryWindow !== fiveHourWindow) {
+    weeklyWindow = secondaryWindow;
+  }
+
+  return { fiveHourWindow, weeklyWindow };
+}
+
+function buildPortalQuotaWindow(
+  id: PortalQuotaWindow['id'],
+  label: string,
+  window: CodexUsageWindow | null,
+  limitReached: boolean
+): PortalQuotaWindow | null {
+  if (!window) return null;
+
+  const resetLabel = formatCodexResetLabel(window);
+  const usedPercentRaw = normalizeNumberValue(window.used_percent ?? window.usedPercent);
+  const usedPercent = usedPercentRaw ?? (limitReached && resetLabel !== '-' ? 100 : null);
+  const remainingPercent =
+    usedPercent === null ? null : Math.max(0, Math.min(100, 100 - usedPercent));
+
+  return {
+    id,
+    label,
+    remainingPercent,
+    resetLabel,
+  };
+}
+
+function buildPortalQuota(payload: CodexUsagePayload): PortalQuota | null {
+  const rateLimit = payload.rate_limit ?? payload.rateLimit ?? null;
+  const planLabel = formatQuotaPlanLabel(payload.plan_type ?? payload.planType);
+  const { fiveHourWindow, weeklyWindow } = pickCodexQuotaWindows(rateLimit);
+  const limitReached =
+    Boolean(rateLimit?.limit_reached ?? rateLimit?.limitReached) || rateLimit?.allowed === false;
+
+  const windows = [
+    buildPortalQuotaWindow('five-hour', '5 小时限额', fiveHourWindow, limitReached),
+    buildPortalQuotaWindow('weekly', '周限额', weeklyWindow, limitReached),
+  ].filter((window): window is PortalQuotaWindow => Boolean(window));
+
+  if (!planLabel && windows.length === 0) return null;
+  return { planLabel, windows };
+}
+
+function formatQuotaPercent(value: number | null): string {
+  return value === null ? '--' : `${Math.round(value)}%`;
+}
 
 function normalizePortalKeyInput(value: string): string {
   return value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
@@ -371,6 +474,9 @@ export function UserMonitorPage() {
   const [bindingLoading, setBindingLoading] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [quotaLoading, setQuotaLoading] = useState(false);
+  const [quota, setQuota] = useState<PortalQuota | null>(null);
+  const [quotaUnavailable, setQuotaUnavailable] = useState('');
 
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
@@ -398,6 +504,8 @@ export function UserMonitorPage() {
     setLogTotal(0);
     setLogTotalPages(0);
     setLogKpi(EMPTY_KPI);
+    setQuota(null);
+    setQuotaUnavailable('');
   }, []);
 
   const clearInvalidBoundKey = useCallback(() => {
@@ -505,6 +613,52 @@ export function UserMonitorPage() {
       document.removeEventListener('keydown', handleEscape);
     };
   }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!boundKey) {
+      setQuota(null);
+      setQuotaUnavailable('');
+      return;
+    }
+
+    let cancelled = false;
+    setQuotaLoading(true);
+    setQuotaUnavailable('');
+
+    publicMonitorApi
+      .getQuota(
+        { api_key: boundKey },
+        {
+          timeoutMs: BIND_TIMEOUT_MS,
+          timeoutMessage: '额度数据加载超时：10 秒内未收到服务器响应。',
+        }
+      )
+      .then((payload) => {
+        if (cancelled) return;
+        const nextQuota = buildPortalQuota(payload);
+        setQuota(nextQuota);
+        setQuotaUnavailable(nextQuota ? '' : '暂无额度信息');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { status?: number }).status;
+        const message =
+          status === 404
+            ? '当前 key 暂无绑定凭证额度'
+            : err instanceof Error
+              ? err.message
+              : '额度信息加载失败';
+        setQuota(null);
+        setQuotaUnavailable(message);
+      })
+      .finally(() => {
+        if (!cancelled) setQuotaLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, refreshSeed]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -881,7 +1035,7 @@ export function UserMonitorPage() {
   }, [logPage, logTotalPages]);
 
   const canUseIntraday = chartRange !== 30;
-  const busy = bindingLoading || summaryLoading || chartLoading || logsLoading;
+  const busy = bindingLoading || quotaLoading || summaryLoading || chartLoading || logsLoading;
   const showLogLoadingRow = logsLoading && logRows.length === 0;
   const showLogEmptyRow = !logsLoading && logRows.length === 0;
   const showLogLoadingOverlay = logsLoading && logRows.length > 0;
@@ -984,6 +1138,42 @@ export function UserMonitorPage() {
             </div>
           )}
         </div>
+        {boundKey ? (
+          <div className={styles.quotaPanel} aria-busy={quotaLoading}>
+            {quota?.planLabel ? (
+              <div className={styles.quotaPlan}>
+                <span>套餐</span>
+                <strong>{quota.planLabel}</strong>
+              </div>
+            ) : null}
+
+            {quota?.windows.length ? (
+              <div className={styles.quotaRows}>
+                {quota.windows.map((window) => (
+                  <div className={styles.quotaRow} key={window.id}>
+                    <div className={styles.quotaRowHeader}>
+                      <span className={styles.quotaName}>{window.label}</span>
+                      <span className={styles.quotaMeta}>
+                        <strong>{formatQuotaPercent(window.remainingPercent)}</strong>
+                        <span>{window.resetLabel}</span>
+                      </span>
+                    </div>
+                    <div className={styles.quotaTrack} aria-hidden="true">
+                      <span
+                        className={styles.quotaFill}
+                        style={{ width: `${window.remainingPercent ?? 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.quotaMessage}>
+                {quotaLoading ? '额度加载中...' : quotaUnavailable || '暂无额度信息'}
+              </div>
+            )}
+          </div>
+        ) : null}
       </section>
 
       {portalError && <div className={styles.errorBox}>{portalError}</div>}

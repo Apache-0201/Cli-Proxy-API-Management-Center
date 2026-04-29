@@ -3,7 +3,7 @@
  */
 
 import axios from 'axios';
-import type { ApiError } from '@/types';
+import type { ApiError, CodexUsagePayload } from '@/types';
 import { computeApiUrl } from '@/utils/connection';
 import { apiClient } from './client';
 
@@ -192,6 +192,8 @@ export interface MonitorHourlyTokensData {
   reasoning_tokens: number[];
   cached_tokens: number[];
 }
+
+export type MonitorCodexQuotaResponse = CodexUsagePayload;
 
 export interface MonitorHourlyPerformanceData {
   slots: string[];
@@ -439,6 +441,9 @@ export const publicMonitorApi = {
 
   getKpi: (params: MonitorTimeRangeQuery = {}, options?: PublicMonitorRequestOptions) =>
     getPublicMonitor<MonitorKpiData>('/kpi', params, options),
+
+  getQuota: (params: MonitorTimeRangeQuery = {}, options?: PublicMonitorRequestOptions) =>
+    getPublicMonitor<MonitorCodexQuotaResponse>('/quota', params, options),
 
   getDailyTrend: (params: MonitorTimeRangeQuery = {}) =>
     getPublicMonitor<{ items: MonitorDailyTrendItem[] }>('/daily-trend', params),
