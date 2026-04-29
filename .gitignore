@@ -20,6 +20,10 @@ dist
 dist-ssr
 *.local
 skills
+src-tauri/target
+src-tauri/gen
+src-tauri/icons/icon.iconset
+src-tauri/.DS_Store
 
 # Editor directories and files
 settings.local.json

@@ -38,7 +38,7 @@
       "token_share": "Token 占比"
     },
     "key_stats": {
-      "title": "Token消耗监控",
+      "title": "实时追踪代理 Token 消耗",
       "view_table": "明细",
       "view_donut": "饼图",
       "view_ranking": "排名图",

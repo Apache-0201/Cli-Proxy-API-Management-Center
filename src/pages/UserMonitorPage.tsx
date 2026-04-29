@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArcElement,
   BarController,
@@ -103,6 +109,8 @@ type PortalLogRow = {
 
 const STORAGE_KEY = 'cli-proxy-user-monitor-api-key';
 const LOG_PAGE_SIZE = 10;
+const AUTO_REFRESH_MS = 30 * 60 * 1000;
+const BIND_TIMEOUT_MS = 10 * 1000;
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -118,6 +126,10 @@ const EMPTY_KPI: MonitorKpiData = {
   avg_rpm: 0,
   avg_rpd: 0,
 };
+
+function normalizePortalKeyInput(value: string): string {
+  return value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+}
 
 function startOfDay(date: Date): Date {
   const value = new Date(date);
@@ -395,7 +407,7 @@ export function UserMonitorPage() {
   }, [resetData]);
 
   const handleBind = async () => {
-    const nextKey = inputKey.trim();
+    const nextKey = normalizePortalKeyInput(inputKey);
     if (!nextKey) {
       setPortalError('请输入 API key。');
       return;
@@ -404,10 +416,16 @@ export function UserMonitorPage() {
     setBindingLoading(true);
     setPortalError('');
     try {
-      await publicMonitorApi.getKpi({
-        ...toMonitorWindowParams(getRangeWindow(1)),
-        api_key: nextKey,
-      });
+      await publicMonitorApi.getKpi(
+        {
+          ...toMonitorWindowParams(getRangeWindow(1)),
+          api_key: nextKey,
+        },
+        {
+          timeoutMs: BIND_TIMEOUT_MS,
+          timeoutMessage: '绑定超时：10 秒内未收到服务器响应，请检查网络后重试。',
+        }
+      );
       localStorage.setItem(STORAGE_KEY, nextKey);
       setBoundKey(nextKey);
       setInputKey('');
@@ -415,12 +433,17 @@ export function UserMonitorPage() {
       showNotification('key 绑定成功，数据已刷新。', 'success');
     } catch (err) {
       const status = (err as { status?: number }).status;
+      const code = (err as { code?: string }).code;
       const message =
         status === 404
           ? 'key 不存在，请确认输入的是已分配 key。'
-          : err instanceof Error
-            ? err.message
-            : '绑定失败';
+          : code === 'ETIMEDOUT'
+            ? err instanceof Error
+              ? err.message
+              : '绑定超时：10 秒内未收到服务器响应，请检查网络后重试。'
+            : err instanceof Error
+              ? err.message
+              : '绑定失败';
       setPortalError(message);
       showNotification(`绑定失败：${message}`, 'error');
     } finally {
@@ -448,6 +471,16 @@ export function UserMonitorPage() {
     setTheme(nextTheme);
     setThemeMenuOpen(false);
   };
+
+  useEffect(() => {
+    if (!boundKey) return undefined;
+
+    const refreshTimer = window.setInterval(() => {
+      setRefreshSeed((value) => value + 1);
+    }, AUTO_REFRESH_MS);
+
+    return () => window.clearInterval(refreshTimer);
+  }, [boundKey]);
 
   useEffect(() => {
     if (!themeMenuOpen) return;
@@ -857,10 +890,11 @@ export function UserMonitorPage() {
     <div className={styles.page}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
-          <h1 className={styles.pageTitle}>用户门户</h1>
-          <p className={styles.pageSubtitle}>Token消耗监控</p>
+          <h1 className={styles.pageTitle}>Token 监控台</h1>
+          <p className={styles.pageSubtitle}>实时追踪代理 Token 消耗</p>
         </div>
         <div className={styles.headerActions}>
+          <span className={styles.autoRefreshNote}>30分钟自动刷新</span>
           <Button
             className={styles.portalIconButton}
             variant="ghost"
@@ -910,7 +944,7 @@ export function UserMonitorPage() {
 
       <section className={styles.filters}>
         <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>Codex Token key</span>
+          <span className={styles.filterLabel}>丁香园 Token key</span>
           {boundKey ? (
             <div className={styles.boundKeyControls}>
               <div className={styles.currentKey}>
@@ -932,9 +966,13 @@ export function UserMonitorPage() {
             <div className={styles.bindControls}>
               <input
                 className={styles.keyInput}
-                type="password"
+                type="text"
                 placeholder="请输入 API key"
                 value={inputKey}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 onChange={(event) => setInputKey(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void handleBind();

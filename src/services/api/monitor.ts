@@ -11,6 +11,11 @@ const MONITOR_TIMEOUT_MS = 60 * 1000;
 const PUBLIC_MONITOR_PREFIX = '/public/custom/monitor';
 const USER_MONITOR_API_BASE = 'http://192.168.200.104:8317';
 
+type PublicMonitorRequestOptions = {
+  timeoutMs?: number;
+  timeoutMessage?: string;
+};
+
 export interface MonitorTimeRangeQuery {
   time_range?: string;
   start_time?: string;
@@ -279,15 +284,28 @@ function getPublicMonitorBase(): string {
   return computeApiUrl(USER_MONITOR_API_BASE);
 }
 
-function extractPublicMonitorError(error: unknown): ApiError {
+function isTimeoutError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const message = error.message.toLowerCase();
+  return (
+    error.code === 'ECONNABORTED' ||
+    error.code === 'ERR_CANCELED' ||
+    message.includes('timeout') ||
+    message.includes('aborted')
+  );
+}
+
+function extractPublicMonitorError(error: unknown, timeoutMessage?: string): ApiError {
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object';
 
   if (axios.isAxiosError(error)) {
     const responseData: unknown = error.response?.data;
     const responseRecord = isRecord(responseData) ? responseData : null;
-    const message =
-      typeof responseRecord?.error === 'string'
+    const timeout = isTimeoutError(error);
+    const message = timeout
+      ? timeoutMessage || '请求超时，请检查网络或稍后重试。'
+      : typeof responseRecord?.error === 'string'
         ? responseRecord.error
         : typeof responseRecord?.message === 'string'
           ? responseRecord.message
@@ -295,7 +313,7 @@ function extractPublicMonitorError(error: unknown): ApiError {
     const apiError = new Error(message) as ApiError;
     apiError.name = 'ApiError';
     apiError.status = error.response?.status;
-    apiError.code = error.code;
+    apiError.code = timeout ? 'ETIMEDOUT' : error.code;
     apiError.details = responseData;
     apiError.data = responseData;
     return apiError;
@@ -307,18 +325,29 @@ function extractPublicMonitorError(error: unknown): ApiError {
   return apiError;
 }
 
-async function getPublicMonitor<T>(path: string, params?: object): Promise<T> {
+async function getPublicMonitor<T>(
+  path: string,
+  params?: object,
+  options: PublicMonitorRequestOptions = {}
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? MONITOR_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
     const response = await axios.get<T>(
       `${getPublicMonitorBase()}${PUBLIC_MONITOR_PREFIX}${path}`,
       {
         params,
-        timeout: MONITOR_TIMEOUT_MS,
+        timeout: timeoutMs,
+        signal: controller.signal,
       }
     );
     return response.data;
   } catch (error) {
-    throw extractPublicMonitorError(error);
+    throw extractPublicMonitorError(error, options.timeoutMessage);
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -408,7 +437,8 @@ export const publicMonitorApi = {
   getRequestLogs: (params: MonitorRequestLogsQuery = {}) =>
     getPublicMonitor<MonitorRequestLogsResponse>('/request-logs', params),
 
-  getKpi: (params: MonitorTimeRangeQuery = {}) => getPublicMonitor<MonitorKpiData>('/kpi', params),
+  getKpi: (params: MonitorTimeRangeQuery = {}, options?: PublicMonitorRequestOptions) =>
+    getPublicMonitor<MonitorKpiData>('/kpi', params, options),
 
   getDailyTrend: (params: MonitorTimeRangeQuery = {}) =>
     getPublicMonitor<{ items: MonitorDailyTrendItem[] }>('/daily-trend', params),
