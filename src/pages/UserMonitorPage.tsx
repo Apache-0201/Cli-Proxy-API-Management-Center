@@ -68,6 +68,7 @@ type ChartMode = 'daily' | 'intraday';
 const DEFAULT_CHART_RANGE: PortalRange = 1;
 const DEFAULT_CHART_MODE: ChartMode = 'intraday';
 const DEFAULT_LOG_RANGE: PortalRange = 1;
+const USER_MONITOR_DOC_URL = 'https://wiki.dxy.net/pages/viewpage.action?pageId=367939510';
 
 type DateWindow = {
   start: Date;
@@ -148,7 +149,7 @@ function formatQuotaPlanLabel(value: unknown): string | null {
   const normalized = normalizePlanType(value);
   if (!normalized) return null;
   const planLabels: Record<string, string> = {
-    pro: 'Pro',
+    pro: 'Pro 20x',
     plus: 'Plus',
     team: 'Team',
     free: 'Free',
@@ -1054,7 +1055,17 @@ export function UserMonitorPage() {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1 className={styles.pageTitle}>Token 监控台</h1>
-          <p className={styles.pageSubtitle}>实时追踪代理 Token 消耗</p>
+          <p className={styles.pageSubtitle}>
+            <span>实时追踪代理 Token 消耗</span>
+            <a
+              className={styles.subtitleDocLink}
+              href={USER_MONITOR_DOC_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              配置文档
+            </a>
+          </p>
         </div>
         <div className={styles.headerActions}>
           <span className={styles.autoRefreshNote}>30分钟自动刷新</span>
@@ -1151,8 +1162,11 @@ export function UserMonitorPage() {
           <div className={styles.quotaPanel} aria-busy={quotaLoading}>
             {quota?.planLabel ? (
               <div className={styles.quotaPlan}>
-                <span>套餐</span>
-                <strong>{quota.planLabel}</strong>
+                <div className={styles.quotaPlanHeader}>
+                  <span className={styles.quotaPlanLabel}>套餐</span>
+                  <strong className={styles.quotaPlanBadge}>{quota.planLabel}</strong>
+                </div>
+                <small className={styles.quotaPlanHint}>剩余额度</small>
               </div>
             ) : null}
 
