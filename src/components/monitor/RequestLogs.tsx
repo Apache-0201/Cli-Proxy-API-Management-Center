@@ -580,10 +580,9 @@ export function RequestLogs({
                 onScroll={handleScroll}
               >
                 <div
+                  className={styles.virtualTableSizer}
                   style={{
                     height: `${rowVirtualizer.getTotalSize()}px`,
-                    width: '100%',
-                    position: 'relative',
                   }}
                 >
                   <table className={`${styles.table} ${styles.requestLogsTable}`}>

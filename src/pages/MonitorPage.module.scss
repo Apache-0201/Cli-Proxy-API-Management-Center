@@ -639,9 +639,8 @@
 // 请求日志虚拟滚动表格固定列宽
 .requestLogsTable {
   table-layout: fixed;
-  width: clamp(1320px, 100%, 1480px);
-  min-width: 1320px;
-  max-width: 1480px;
+  width: max(1480px, 100%);
+  min-width: 1480px;
 
   th,
   td {
@@ -722,6 +721,12 @@
   td:nth-child(12) {
     width: 86px;
   }
+}
+
+.virtualTableSizer {
+  width: max(1480px, 100%);
+  min-width: 1480px;
+  position: relative;
 }
 
 .tokenCell {
