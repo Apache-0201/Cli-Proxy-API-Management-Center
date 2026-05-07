@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Chart } from 'react-chartjs-2';
+import type { ChartType, TooltipItem } from 'chart.js';
 import { monitorApi, type MonitorHourlyPerformanceData } from '@/services/api/monitor';
+import { formatProviderDisplay } from '@/utils/monitor';
 import styles from '@/pages/MonitorPage.module.scss';
 
 interface HourlyPerformanceChartProps {
   apiFilter: string;
   isDark: boolean;
+  providerMap: Record<string, string>;
+  authSourceDisplayMap: Record<string, string>;
 }
 
 type HourRange = 6 | 12 | 24 | 168;
@@ -19,39 +23,75 @@ const EMPTY_DATA: MonitorHourlyPerformanceData = {
   granularity: 'hour',
 };
 
-export function HourlyPerformanceChart({ apiFilter, isDark }: HourlyPerformanceChartProps) {
+export function HourlyPerformanceChart({
+  apiFilter,
+  isDark,
+  providerMap,
+  authSourceDisplayMap,
+}: HourlyPerformanceChartProps) {
   const { t } = useTranslation();
   const [hourRange, setHourRange] = useState<HourRange>(12);
   const [granularity, setGranularity] = useState<PerformanceGranularity>('hour');
+  const [selectedSource, setSelectedSource] = useState('');
+  const [sourceOptions, setSourceOptions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [performanceData, setPerformanceData] = useState<MonitorHourlyPerformanceData>(EMPTY_DATA);
   const minuteGranularityDisabled = hourRange > 24;
 
+  const formatSourceLabel = useMemo(
+    () => (source: string) => {
+      const trimmed = source.trim();
+      if (trimmed && authSourceDisplayMap[trimmed]) {
+        return authSourceDisplayMap[trimmed];
+      }
+      return formatProviderDisplay(source, providerMap);
+    },
+    [authSourceDisplayMap, providerMap]
+  );
+
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     const params = {
       hours: hourRange,
       granularity: minuteGranularityDisabled ? 'hour' : granularity,
       ...(apiFilter ? { api_filter: apiFilter } : {}),
+      ...(selectedSource ? { source: selectedSource } : {}),
     };
 
-    monitorApi.getHourlyPerformance(params).then((data) => {
-      if (!cancelled) {
+    const sourceParams = {
+      page: 1,
+      page_size: 1,
+      ...(apiFilter ? { api_filter: apiFilter } : {}),
+    };
+
+    const loadPerformance = async () => {
+      setLoading(true);
+      try {
+        const [data, logs] = await Promise.all([
+          monitorApi.getHourlyPerformance(params),
+          monitorApi.getRequestLogs(sourceParams).catch(() => null),
+        ]);
+        if (cancelled) return;
         setPerformanceData(data);
-        setLoading(false);
-      }
-    }).catch((err) => {
-      console.error('Hourly performance load failed:', err);
-      if (!cancelled) {
+        if (logs?.filters?.sources) {
+          setSourceOptions(logs.filters.sources);
+        }
+      } catch (err) {
+        console.error('Hourly performance load failed:', err);
+        if (cancelled) return;
         setPerformanceData({ ...EMPTY_DATA, granularity });
-        setLoading(false);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-    });
+    };
+
+    void loadPerformance();
 
     return () => { cancelled = true; };
-  }, [apiFilter, hourRange, granularity, minuteGranularityDisabled]);
+  }, [apiFilter, hourRange, granularity, minuteGranularityDisabled, selectedSource]);
 
   const hourRangeLabel = useMemo(() => {
     if (hourRange === 6) return t('monitor.hourly.last_6h');
@@ -65,6 +105,10 @@ export function HourlyPerformanceChart({ apiFilter, isDark }: HourlyPerformanceC
       ? t('monitor.hourly.granularity_minute')
       : t('monitor.hourly.granularity_hour');
   }, [granularity, minuteGranularityDisabled, t]);
+
+  const selectedSourceLabel = useMemo(() => {
+    return selectedSource ? formatSourceLabel(selectedSource) : '';
+  }, [formatSourceLabel, selectedSource]);
 
   const chartData = useMemo(() => {
     const labels = performanceData.slots.map((slot) => {
@@ -141,7 +185,7 @@ export function HourlyPerformanceChart({ apiFilter, isDark }: HourlyPerformanceC
         borderWidth: 1,
         padding: 12,
         callbacks: {
-          label: (context: any) => {
+          label: (context: TooltipItem<ChartType>) => {
             const label = context.dataset.label || '';
             const value = Number(context.raw || 0);
             if (context.dataset.yAxisID === 'y1') {
@@ -229,9 +273,23 @@ export function HourlyPerformanceChart({ apiFilter, isDark }: HourlyPerformanceC
           <h3 className={styles.chartTitle}>{t('monitor.hourly_performance.title')}</h3>
           <p className={styles.chartSubtitle}>
             {hourRangeLabel} · {granularityLabel}
+            {selectedSourceLabel ? ` · ${selectedSourceLabel}` : ''}
           </p>
         </div>
         <div className={styles.segmentedChartControls}>
+          <select
+            className={styles.chartSelect}
+            value={selectedSource}
+            onChange={(e) => setSelectedSource(e.target.value)}
+            aria-label={t('monitor.logs.all_sources')}
+          >
+            <option value="">{t('monitor.logs.all_sources')}</option>
+            {sourceOptions.map((source) => (
+              <option key={source} value={source}>
+                {formatSourceLabel(source)}
+              </option>
+            ))}
+          </select>
           <div className={styles.chartControls}>
             <button
               className={`${styles.chartControlBtn} ${hourRange === 6 ? styles.active : ''}`}

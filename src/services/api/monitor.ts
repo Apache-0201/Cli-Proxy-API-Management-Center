@@ -405,6 +405,8 @@ export const monitorApi = {
     params: MonitorTimeRangeQuery & {
       hours?: 6 | 12 | 24 | 168;
       granularity?: 'hour' | 'minute';
+      source?: string;
+      channel?: string;
     } = {}
   ) =>
     apiClient.get<MonitorHourlyPerformanceData>('/custom/monitor/hourly-performance', {

@@ -373,7 +373,12 @@ export function MonitorPage() {
       />
 
       {/* 小时级图表 */}
-      <HourlyPerformanceChart apiFilter={apiFilter} isDark={isDark} />
+      <HourlyPerformanceChart
+        apiFilter={apiFilter}
+        isDark={isDark}
+        providerMap={providerMap}
+        authSourceDisplayMap={authSourceDisplayMap}
+      />
 
       <HourlyTokenChart apiFilter={apiFilter} isDark={isDark} />
 
