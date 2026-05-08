@@ -62,8 +62,6 @@ export interface MonitorRequestLogItem {
   request_count: number;
   success_rate: number;
   first_token_latency_ms: number;
-  local_queue_latency_ms: number;
-  upstream_first_token_latency_ms: number;
   total_duration_ms: number;
   tokens_per_second: number;
   recent_requests: MonitorRecentRequest[];
@@ -201,8 +199,6 @@ export interface MonitorHourlyPerformanceData {
   slots: string[];
   avg_rpm: number[];
   avg_first_token_latency_ms: number[];
-  avg_local_queue_latency_ms: number[];
-  avg_upstream_first_token_latency_ms: number[];
   granularity: 'hour' | 'minute';
   time_range?: {
     start_time?: string;

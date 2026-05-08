@@ -52,8 +52,6 @@ interface LogEntry {
   outputTokens: number;
   cachedTokens: number;
   firstTokenLatencyMs: number;
-  localQueueLatencyMs: number;
-  upstreamFirstTokenLatencyMs: number;
   tokensPerSecond: number;
   authIndex: string;
 }
@@ -155,9 +153,7 @@ export function RequestLogs({
         inputTokens: item.input_tokens || 0,
         outputTokens: item.output_tokens || 0,
         cachedTokens: item.cached_tokens || 0,
-        firstTokenLatencyMs: item.first_token_latency_ms || 0,
-        localQueueLatencyMs: item.local_queue_latency_ms || 0,
-        upstreamFirstTokenLatencyMs: item.upstream_first_token_latency_ms || 0,
+        firstTokenLatencyMs: item.total_duration_ms || 0,
         tokensPerSecond: item.tokens_per_second || 0,
         authIndex: item.auth_index || '',
       };
@@ -292,7 +288,6 @@ export function RequestLogs({
 
   const formatDuration = (ms: number) => {
     if (!ms || ms <= 0) return '-';
-    if (ms < 1000) return `${Math.round(ms)}ms`;
     const seconds = ms / 1000;
     if (seconds >= 60) {
       const minutes = Math.floor(seconds / 60);
@@ -393,16 +388,8 @@ export function RequestLogs({
         </td>
         <td
           className={styles.latencyCell}
-          title={
-            entry.firstTokenLatencyMs > 0
-              ? `${t('monitor.logs.latency_local')}: ${entry.localQueueLatencyMs || 0} ms / ${t('monitor.logs.latency_upstream')}: ${entry.upstreamFirstTokenLatencyMs || 0} ms / ${t('monitor.logs.latency_total')}: ${entry.firstTokenLatencyMs} ms`
-              : '-'
-          }
+          title={entry.firstTokenLatencyMs > 0 ? `${entry.firstTokenLatencyMs} ms` : '-'}
         >
-          {formatDuration(entry.localQueueLatencyMs)}
-          {' / '}
-          {formatDuration(entry.upstreamFirstTokenLatencyMs)}
-          {' / '}
           {formatDuration(entry.firstTokenLatencyMs)}
         </td>
         <td className={styles.numericCell}>{formatTokPerSec(entry.tokensPerSecond)}</td>
