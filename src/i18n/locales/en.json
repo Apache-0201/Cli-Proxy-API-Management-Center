@@ -108,7 +108,7 @@
   "nav": {
     "dashboard": "Dashboard",
     "basic_settings": "Basic Settings",
-    "api_keys": "API Keys",
+    "api_keys": "Key List",
     "ai_providers": "AI Providers",
     "auth_files": "Auth Files",
     "oauth": "OAuth Login",
@@ -190,7 +190,8 @@
     "routing_strategy_fill_first": "fill-first (prioritize)"
   },
   "api_keys": {
-    "title": "API Keys Management",
+    "title": "API Key List (api-keys)",
+    "description": "Manage proxy API keys from the local config and filter them by bound auth file.",
     "proxy_auth_title": "Proxy Service Authentication Keys",
     "add_button": "Add Key",
     "empty_title": "No API Keys",
@@ -1145,7 +1146,7 @@
         },
         "auth": {
           "title": "Authentication Configuration",
-          "description": "API keys and authentication directory settings",
+          "description": "Authentication directory settings",
           "auth_dir": "Auth Directory (auth-dir)",
           "auth_dir_hint": "Directory path for authentication files (supports ~)"
         },
@@ -1216,6 +1217,7 @@
         "add": "Add API Key",
         "generate": "Generate",
         "empty": "No API keys",
+        "empty_filtered": "No API keys match the current filter",
         "hint": "Each entry represents an API key (consistent with 'API Key Management' page style)",
         "edit_title": "Edit API Key",
         "add_title": "Add API Key",
@@ -1228,7 +1230,13 @@
         "name_label": "Name",
         "name_placeholder": "Enter key owner name (optional)",
         "auth_index_label": "Auth Binding",
-        "auth_index_placeholder": "Select auth binding"
+        "auth_index_placeholder": "Select auth binding",
+        "binding_label": "Bound auth file",
+        "binding_unbound": "No bound auth file",
+        "filter_label": "Bound auth file",
+        "filter_all": "All auth files",
+        "filter_selected": "{{count}} auth files selected",
+        "filter_persist": "Save filter"
       },
       "payload_rules": {
         "rule": "Rule",

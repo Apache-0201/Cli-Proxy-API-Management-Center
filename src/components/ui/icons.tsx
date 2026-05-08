@@ -361,6 +361,18 @@ export function IconSidebarConfig({ size = 20, ...props }: IconProps) {
   );
 }
 
+export function IconSidebarApiKeys({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...sidebarSvgProps} width={size} height={size} {...props}>
+      <circle cx="8" cy="12" r="4" fill="currentColor" fillOpacity="0.12" />
+      <circle cx="8" cy="12" r="4" />
+      <path d="M12 12h8" />
+      <path d="M17 12v3" />
+      <path d="M20 12v-3" />
+    </svg>
+  );
+}
+
 export function IconSidebarProviders({ size = 20, ...props }: IconProps) {
   return (
     <svg {...sidebarSvgProps} width={size} height={size} {...props}>

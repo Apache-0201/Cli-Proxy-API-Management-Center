@@ -52,7 +52,6 @@ interface LogEntry {
   outputTokens: number;
   cachedTokens: number;
   firstTokenLatencyMs: number;
-  tokensPerSecond: number;
   authIndex: string;
 }
 
@@ -154,7 +153,6 @@ export function RequestLogs({
         outputTokens: item.output_tokens || 0,
         cachedTokens: item.cached_tokens || 0,
         firstTokenLatencyMs: item.total_duration_ms || 0,
-        tokensPerSecond: item.tokens_per_second || 0,
         authIndex: item.auth_index || '',
       };
     },
@@ -297,11 +295,6 @@ export function RequestLogs({
     return `${seconds.toFixed(1)}s`;
   };
 
-  const formatTokPerSec = (tps: number) => {
-    if (!tps || tps <= 0) return '-';
-    return tps.toFixed(1);
-  };
-
   const formatCacheHitRate = (cached: number, input: number) => {
     if (!input || input <= 0) return '-';
     return `${((cached / input) * 100).toFixed(1)}%`;
@@ -392,7 +385,6 @@ export function RequestLogs({
         >
           {formatDuration(entry.firstTokenLatencyMs)}
         </td>
-        <td className={styles.numericCell}>{formatTokPerSec(entry.tokensPerSecond)}</td>
         <td>{formatTimestamp(entry.timestamp)}</td>
         <td className={styles.actionCell}>
           {entry.source && entry.source !== '-' && entry.source !== 'unknown' ? (
@@ -559,9 +551,6 @@ export function RequestLogs({
                       <th className={styles.cacheCell}>{t('monitor.logs.header_cache')}</th>
                       <th className={styles.latencyCell}>
                         {t('monitor.logs.header_first_token_latency')}
-                      </th>
-                      <th className={styles.numericCell}>
-                        {t('monitor.logs.header_response_speed')}
                       </th>
                       <th>{t('monitor.logs.header_time')}</th>
                       <th className={styles.actionCell}>{t('monitor.logs.header_actions')}</th>

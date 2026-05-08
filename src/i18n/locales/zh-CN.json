@@ -108,7 +108,7 @@
   "nav": {
     "dashboard": "仪表盘",
     "basic_settings": "基础设置",
-    "api_keys": "API 密钥",
+    "api_keys": "密钥列表",
     "ai_providers": "AI 提供商",
     "auth_files": "认证文件",
     "oauth": "OAuth 登录",
@@ -190,7 +190,8 @@
     "routing_strategy_fill_first": "fill-first (优先填充)"
   },
   "api_keys": {
-    "title": "API 密钥管理",
+    "title": "API 密钥列表 (api-keys)",
+    "description": "独立管理本地配置中的代理 API 密钥，并按绑定认证文件筛选查看。",
     "proxy_auth_title": "代理服务认证密钥",
     "add_button": "添加密钥",
     "empty_title": "暂无API密钥",
@@ -1145,7 +1146,7 @@
         },
         "auth": {
           "title": "认证配置",
-          "description": "API 密钥与认证文件目录设置",
+          "description": "认证文件目录设置",
           "auth_dir": "认证文件目录 (auth-dir)",
           "auth_dir_hint": "存放认证文件的目录路径（支持 ~）"
         },
@@ -1216,6 +1217,7 @@
         "add": "添加 API 密钥",
         "generate": "生成",
         "empty": "暂无 API 密钥",
+        "empty_filtered": "当前筛选下暂无 API 密钥",
         "hint": "每个条目代表一个 API 密钥（与 「API 密钥管理」 页面样式一致）",
         "edit_title": "编辑 API 密钥",
         "add_title": "添加 API 密钥",
@@ -1228,7 +1230,13 @@
         "name_label": "姓名",
         "name_placeholder": "请输入持有人姓名（可选）",
         "auth_index_label": "分流绑定",
-        "auth_index_placeholder": "请选择分流绑定"
+        "auth_index_placeholder": "请选择分流绑定",
+        "binding_label": "绑定认证文件",
+        "binding_unbound": "未绑定认证文件",
+        "filter_label": "绑定认证文件",
+        "filter_all": "全部认证文件",
+        "filter_selected": "已选 {{count}} 个认证文件",
+        "filter_persist": "保存筛选条件"
       },
       "payload_rules": {
         "rule": "规则",

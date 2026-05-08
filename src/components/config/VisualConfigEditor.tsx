@@ -7,7 +7,6 @@ import { ConfigSection } from '@/components/config/ConfigSection';
 import { buildAuthBindingOptions } from '@/hooks/useVisualConfig';
 import type {
   AuthBindingOption,
-  ProxyApiKeyEntry,
   PayloadFilterRule,
   PayloadParamValidationErrorCode,
   PayloadRule,
@@ -16,7 +15,6 @@ import type {
   VisualConfigValues,
 } from '@/types/visualConfig';
 import {
-  ApiKeysCardEditor,
   PayloadFilterRulesEditor,
   PayloadRulesEditor,
 } from './VisualConfigEditorBlocks';
@@ -164,10 +162,6 @@ export function VisualConfigEditor({
     validationErrors?.['streaming.nonstreamKeepaliveInterval']
   );
 
-  const handleApiKeyEntriesChange = useCallback(
-    (apiKeyEntries: ProxyApiKeyEntry[]) => onChange({ apiKeyEntries }),
-    [onChange]
-  );
   const handlePayloadDefaultRulesChange = useCallback(
     (payloadDefaultRules: PayloadRule[]) => onChange({ payloadDefaultRules }),
     [onChange]
@@ -294,14 +288,6 @@ export function VisualConfigEditor({
             onChange={(e) => onChange({ authDir: e.target.value })}
             disabled={disabled}
             hint={t('config_management.visual.sections.auth.auth_dir_hint')}
-          />
-          <ApiKeysCardEditor
-            value={values.apiKeyEntries}
-            disabled={disabled}
-            onChange={handleApiKeyEntriesChange}
-            isAccountBind={isAccountBind}
-            authBindingOptions={authBindingOptions}
-            defaultModelAccount={values.defaultModelAccount}
           />
         </div>
       </ConfigSection>

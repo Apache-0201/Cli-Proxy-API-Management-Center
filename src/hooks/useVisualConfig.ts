@@ -435,6 +435,28 @@ export function updateApiKeyAuthBindingInYaml(
   }
 }
 
+export function updateApiKeyEntriesInYaml(
+  yamlContent: string,
+  entries: ProxyApiKeyEntry[],
+  includeBindings: boolean
+): string {
+  try {
+    const doc = parseDocument(yamlContent);
+    if (doc.errors.length > 0) return yamlContent;
+    if (!isMap(doc.contents)) {
+      doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
+    }
+
+    const parsedRaw: unknown = parseYaml(yamlContent) || {};
+    const parsed = asRecord(parsedRaw) ?? {};
+    const apiKeysStorage = resolveApiKeysStorage(parsed);
+    setApiKeyEntriesInDoc(doc, entries, apiKeysStorage.metadata, includeBindings);
+    return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  } catch {
+    return yamlContent;
+  }
+}
+
 function setBooleanInDoc(doc: YamlDocument, path: YamlPath, value: boolean): void {
   if (value) {
     doc.setIn(path, true);

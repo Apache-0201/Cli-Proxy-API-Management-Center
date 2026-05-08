@@ -1,8 +1,9 @@
-import { memo, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { IconCheck, IconChevronDown } from '@/components/ui/icons';
 import { useNotificationStore } from '@/stores';
 import styles from './VisualConfigEditor.module.scss';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -25,6 +26,20 @@ import {
 import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 
+const UNBOUND_AUTH_FILTER_VALUE = '__unbound_auth__';
+
+function readPersistedApiKeyAuthFilters(storageKey: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => String(item ?? '').trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 function getValidationMessage(
   t: ReturnType<typeof useTranslation>['t'],
   errorCode?: PayloadParamValidationErrorCode
@@ -40,6 +55,8 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   isAccountBind = false,
   authBindingOptions = [],
   defaultModelAccount = '',
+  enableAuthBindingFilter = false,
+  authBindingFilterStorageKey = 'api-keys:auth-binding-filter',
 }: {
   value: ProxyApiKeyEntry[];
   disabled?: boolean;
@@ -47,6 +64,8 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   isAccountBind?: boolean;
   authBindingOptions?: AuthBindingOption[];
   defaultModelAccount?: string;
+  enableAuthBindingFilter?: boolean;
+  authBindingFilterStorageKey?: string;
 }) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -62,6 +81,41 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   const [nameInputValue, setNameInputValue] = useState('');
   const [bindingValue, setBindingValue] = useState('');
   const [formError, setFormError] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [persistAuthFilter, setPersistAuthFilter] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem(`${authBindingFilterStorageKey}:persist`) === '1';
+  });
+  const [selectedAuthFilters, setSelectedAuthFilters] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    if (window.localStorage.getItem(`${authBindingFilterStorageKey}:persist`) !== '1') return [];
+    return readPersistedApiKeyAuthFilters(authBindingFilterStorageKey);
+  });
+  const filterWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!filterWrapRef.current?.contains(target)) {
+        setFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [filterOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const persistKey = `${authBindingFilterStorageKey}:persist`;
+    if (!persistAuthFilter) {
+      window.localStorage.removeItem(persistKey);
+      window.localStorage.removeItem(authBindingFilterStorageKey);
+      return;
+    }
+    window.localStorage.setItem(persistKey, '1');
+    window.localStorage.setItem(authBindingFilterStorageKey, JSON.stringify(selectedAuthFilters));
+  }, [authBindingFilterStorageKey, persistAuthFilter, selectedAuthFilters]);
 
   const resolveBindingValue = (entry?: ProxyApiKeyEntry) => {
     if (!isAccountBind) return '';
@@ -86,6 +140,21 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     }
     return { authIdentity: trimmed };
   };
+
+  const resolveEntryBindingValue = useCallback((entry: ProxyApiKeyEntry) => {
+    if (!isAccountBind) return UNBOUND_AUTH_FILTER_VALUE;
+    return entry.authIdentity?.trim() || defaultModelAccount.trim() || UNBOUND_AUTH_FILTER_VALUE;
+  }, [defaultModelAccount, isAccountBind]);
+
+  const resolveBindingLabel = useCallback((authIdentity: string) => {
+    if (authIdentity === UNBOUND_AUTH_FILTER_VALUE) {
+      return t('config_management.visual.api_keys.binding_unbound');
+    }
+    const option = authBindingOptions.find(
+      (item) => item.value === authIdentity || item.authIdentity === authIdentity
+    );
+    return option?.label ?? authIdentity;
+  }, [authBindingOptions, t]);
 
   function generateSecureApiKey(): string {
     const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -200,6 +269,52 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     ];
   }, [authBindingOptions, bindingValue, t]);
 
+  const authFilterOptions = useMemo(() => {
+    const optionMap = new Map<string, string>();
+    for (const option of authBindingOptions) {
+      const optionValue = option.authIdentity || option.value;
+      if (optionValue.trim()) optionMap.set(optionValue, option.label);
+    }
+    for (const entry of value) {
+      const optionValue = resolveEntryBindingValue(entry);
+      optionMap.set(optionValue, resolveBindingLabel(optionValue));
+    }
+    return Array.from(optionMap.entries()).map(([optionValue, label]) => ({
+      value: optionValue,
+      label,
+    }));
+  }, [authBindingOptions, resolveBindingLabel, resolveEntryBindingValue, value]);
+
+  const visibleEntries = useMemo(() => {
+    if (!enableAuthBindingFilter || !isAccountBind || selectedAuthFilters.length === 0) {
+      return value;
+    }
+    const selected = new Set(selectedAuthFilters);
+    return value.filter((entry) => selected.has(resolveEntryBindingValue(entry)));
+  }, [enableAuthBindingFilter, isAccountBind, resolveEntryBindingValue, selectedAuthFilters, value]);
+
+  const selectedAuthFilterLabels = useMemo(() => {
+    const labelMap = new Map(authFilterOptions.map((option) => [option.value, option.label]));
+    return selectedAuthFilters.map((filter) => labelMap.get(filter) ?? filter);
+  }, [authFilterOptions, selectedAuthFilters]);
+
+  const filterButtonLabel =
+    selectedAuthFilters.length === 0
+      ? t('config_management.visual.api_keys.filter_all')
+      : selectedAuthFilters.length === 1
+        ? selectedAuthFilterLabels[0]
+        : t('config_management.visual.api_keys.filter_selected', {
+            count: selectedAuthFilters.length,
+          });
+
+  const toggleAuthFilter = (optionValue: string) => {
+    setSelectedAuthFilters((prev) =>
+      prev.includes(optionValue)
+        ? prev.filter((item) => item !== optionValue)
+        : [...prev, optionValue]
+    );
+  };
+
   return (
     <div className="form-group" style={{ marginBottom: 0 }}>
       <div
@@ -210,6 +325,69 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
           {t('config_management.visual.api_keys.add')}
         </Button>
       </div>
+
+      {enableAuthBindingFilter && isAccountBind && authFilterOptions.length > 0 && (
+        <div className={styles.apiKeyFilterBar}>
+          <div className={styles.apiKeyFilterGroup} ref={filterWrapRef}>
+            <span className={styles.apiKeyFilterLabel}>
+              {t('config_management.visual.api_keys.filter_label')}
+            </span>
+            <button
+              type="button"
+              className={styles.apiKeyFilterTrigger}
+              onClick={() => setFilterOpen((prev) => !prev)}
+              disabled={disabled}
+              aria-expanded={filterOpen}
+            >
+              <span>{filterButtonLabel}</span>
+              <IconChevronDown size={14} aria-hidden="true" />
+            </button>
+            {filterOpen && (
+              <div className={styles.apiKeyFilterDropdown}>
+                <button
+                  type="button"
+                  className={`${styles.apiKeyFilterOption} ${
+                    selectedAuthFilters.length === 0 ? styles.apiKeyFilterOptionActive : ''
+                  }`}
+                  onClick={() => setSelectedAuthFilters([])}
+                >
+                  <span className={styles.apiKeyFilterCheck}>
+                    {selectedAuthFilters.length === 0 ? <IconCheck size={14} /> : null}
+                  </span>
+                  <span>{t('config_management.visual.api_keys.filter_all')}</span>
+                </button>
+                {authFilterOptions.map((option) => {
+                  const active = selectedAuthFilters.includes(option.value);
+                  return (
+                    <button
+                      type="button"
+                      key={option.value}
+                      className={`${styles.apiKeyFilterOption} ${
+                        active ? styles.apiKeyFilterOptionActive : ''
+                      }`}
+                      onClick={() => toggleAuthFilter(option.value)}
+                    >
+                      <span className={styles.apiKeyFilterCheck}>
+                        {active ? <IconCheck size={14} /> : null}
+                      </span>
+                      <span>{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <label className={styles.apiKeyFilterPersist}>
+            <input
+              type="checkbox"
+              checked={persistAuthFilter}
+              disabled={disabled}
+              onChange={(event) => setPersistAuthFilter(event.target.checked)}
+            />
+            <span>{t('config_management.visual.api_keys.filter_persist')}</span>
+          </label>
+        </div>
+      )}
 
       {value.length === 0 ? (
         <div
@@ -225,43 +403,59 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
         </div>
       ) : (
         <div className="item-list" style={{ marginTop: 4 }}>
-          {value.map((entry, index) => (
-            <div key={entry.id} className="item-row">
-              <div className="item-meta">
-                <div className="pill">#{index + 1}</div>
-                <div className="item-title">
-                  {entry.name || t('config_management.visual.api_keys.input_label')}
-                </div>
-                <div className="item-subtitle">{maskApiKey(entry.key)}</div>
-              </div>
-              <div className="item-actions">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleCopy(entry.key)}
-                  disabled={disabled}
-                >
-                  {t('common.copy')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => openEditModal(entry.id)}
-                  disabled={disabled}
-                >
-                  {t('config_management.visual.common.edit')}
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => handleDelete(entry.id)}
-                  disabled={disabled}
-                >
-                  {t('config_management.visual.common.delete')}
-                </Button>
-              </div>
+          {visibleEntries.length === 0 ? (
+            <div className={styles.apiKeyFilteredEmpty}>
+              {t('config_management.visual.api_keys.empty_filtered')}
             </div>
-          ))}
+          ) : (
+            visibleEntries.map((entry) => {
+              const originalIndex = value.findIndex((item) => item.id === entry.id);
+              const bindingValue = resolveEntryBindingValue(entry);
+              return (
+                <div key={entry.id} className="item-row">
+                  <div className="item-meta">
+                    <div className="pill">#{originalIndex + 1}</div>
+                    <div className="item-title">
+                      {entry.name || t('config_management.visual.api_keys.input_label')}
+                    </div>
+                    <div className="item-subtitle">{maskApiKey(entry.key)}</div>
+                    {isAccountBind && (
+                      <div className={styles.apiKeyBindingMeta}>
+                        <span>{t('config_management.visual.api_keys.binding_label')}</span>
+                        <strong>{resolveBindingLabel(bindingValue)}</strong>
+                      </div>
+                    )}
+                  </div>
+                  <div className="item-actions">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleCopy(entry.key)}
+                      disabled={disabled}
+                    >
+                      {t('common.copy')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openEditModal(entry.id)}
+                      disabled={disabled}
+                    >
+                      {t('config_management.visual.common.edit')}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => handleDelete(entry.id)}
+                      disabled={disabled}
+                    >
+                      {t('config_management.visual.common.delete')}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 

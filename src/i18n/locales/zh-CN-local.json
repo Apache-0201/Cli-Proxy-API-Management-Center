@@ -186,7 +186,6 @@
       "header_total": "总 Token",
       "header_cache": "缓存",
       "header_total_duration": "首字/总耗时",
-      "header_response_speed": "tok/s",
       "header_time": "时间",
       "header_actions": "操作",
       "showing": "显示 {{start}}-{{end}} 条，共 {{total}} 条",
@@ -229,8 +228,15 @@
       },
       "api_keys": {
         "error_auth_index_required": "账号绑定策略下必须选择绑定账号",
-        "auth_index_label": "绑定账号",
-        "auth_index_placeholder": "请选择绑定账号"
+        "auth_index_label": "绑定认证文件",
+        "auth_index_placeholder": "请选择绑定认证文件",
+        "binding_label": "绑定认证文件",
+        "binding_unbound": "未绑定认证文件",
+        "filter_label": "绑定认证文件",
+        "filter_all": "全部认证文件",
+        "filter_selected": "已选 {{count}} 个认证文件",
+        "filter_persist": "保存筛选条件",
+        "empty_filtered": "当前筛选下暂无 API 密钥"
       }
     }
   }

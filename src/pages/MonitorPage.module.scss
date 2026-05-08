@@ -732,26 +732,21 @@
   td:nth-child(9) {
     width: 112px;
   }
-  // tok/s
+  // 时间
   th:nth-child(10),
   td:nth-child(10) {
-    width: 86px;
-  }
-  // 时间
-  th:nth-child(11),
-  td:nth-child(11) {
     width: 164px;
   }
   // 操作
-  th:nth-child(12),
-  td:nth-child(12) {
+  th:nth-child(11),
+  td:nth-child(11) {
     width: 86px;
   }
 }
 
 .virtualTableSizer {
-  width: max(1480px, 100%);
-  min-width: 1480px;
+  width: max(1394px, 100%);
+  min-width: 1394px;
   position: relative;
 }
 

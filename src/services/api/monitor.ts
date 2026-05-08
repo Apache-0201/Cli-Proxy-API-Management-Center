@@ -63,7 +63,6 @@ export interface MonitorRequestLogItem {
   success_rate: number;
   first_token_latency_ms: number;
   total_duration_ms: number;
-  tokens_per_second: number;
   recent_requests: MonitorRecentRequest[];
 }
 
