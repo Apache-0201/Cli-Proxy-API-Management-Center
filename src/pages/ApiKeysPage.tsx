@@ -87,7 +87,7 @@ export function ApiKeysPage() {
     try {
       const nextYaml = updateApiKeyEntriesInYaml(
         serverYaml,
-        visualValues.apiKeyEntries,
+        apiKeyEntries,
         isAccountBind
       );
 
