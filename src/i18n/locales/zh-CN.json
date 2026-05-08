@@ -38,7 +38,7 @@
     "alias": "别名",
     "failure": "失败",
     "unknown_error": "未知错误",
-    "quota_update_required": "请更新 CPA 版本或检查更新",
+    "quota_update_required": "请更新 Token Pulse API 版本或检查更新",
     "quota_check_credential": "请检查凭证状态",
     "copy": "复制",
     "status": "状态",
@@ -57,11 +57,11 @@
   "title": {
     "main": "Token Pulse",
     "login": "Token Pulse",
-    "abbr": "CPAMC"
+    "abbr": "TPMC"
   },
   "splash": {
     "title": "Token Pulse",
-    "subtitle": "管理中心"
+    "subtitle": "TPMC"
   },
   "auto_login": {
     "title": "正在自动登录...",
@@ -119,7 +119,7 @@
   },
   "dashboard": {
     "title": "仪表盘",
-    "subtitle": "欢迎使用 AI PROXY 管理中心",
+    "subtitle": "欢迎使用 Token Pulse",
     "openai_providers": "OpenAI 提供商",
     "quick_actions": "快捷操作",
     "current_config": "当前配置",
@@ -190,8 +190,8 @@
     "routing_strategy_fill_first": "fill-first (优先填充)"
   },
   "api_keys": {
-    "title": "API 密钥列表 (api-keys)",
-    "description": "独立管理本地配置中的代理 API 密钥，并按绑定认证文件筛选查看。",
+    "title": "API 密钥管理",
+    "description": "每个条目代表一个 API 密钥",
     "proxy_auth_title": "代理服务认证密钥",
     "add_button": "添加密钥",
     "empty_title": "暂无API密钥",
@@ -556,7 +556,7 @@
     "models_empty": "该凭证暂无可用模型",
     "models_empty_desc": "该认证凭证可能尚未被服务器加载或没有绑定任何模型",
     "models_unsupported": "当前版本不支持此功能",
-    "models_unsupported_desc": "请更新 CLI Proxy API 到最新版本后重试",
+    "models_unsupported_desc": "请更新 Token Pulse API 到最新版本后重试",
     "models_excluded_badge": "已禁用",
     "models_excluded_hint": "此 OAuth 模型已被禁用",
     "status_toggle_label": "启用",
@@ -754,7 +754,7 @@
     "provider_hint": "默认选中当前筛选的提供商，也可直接输入或选择其他名称。",
     "models_label": "禁用的模型",
     "models_loading": "正在加载模型列表...",
-    "models_unsupported": "当前 CPA 版本不支持获取模型列表。",
+    "models_unsupported": "当前 Token Pulse API 版本不支持获取模型列表。",
     "models_loaded": "已加载 {{count}} 个模型，勾选要禁用的模型。",
     "no_models_available": "该提供商暂无可用模型列表。",
     "save": "保存/更新",
@@ -775,9 +775,9 @@
     "provider_required": "请先填写提供商名称",
     "scope_all": "当前范围：全局（显示所有提供商）",
     "scope_provider": "当前范围：{{provider}}",
-    "upgrade_required": "当前 CPA 版本不支持 OAuth 模型禁用，请升级 CPA 版本",
-    "upgrade_required_title": "需要升级 CPA 版本",
-    "upgrade_required_desc": "当前服务器版本不支持获取 OAuth 模型禁用功能，请升级到最新版本的 CPA（CLI Proxy API）后重试。"
+    "upgrade_required": "当前 Token Pulse API 版本不支持 OAuth 模型禁用，请升级 Token Pulse API 版本",
+    "upgrade_required_title": "需要升级 Token Pulse API 版本",
+    "upgrade_required_desc": "当前服务器版本不支持获取 OAuth 模型禁用功能，请升级到最新版本的 Token Pulse API 后重试。"
   },
   "oauth_model_alias": {
     "title": "OAuth 模型别名",
@@ -787,7 +787,7 @@
     "provider_placeholder": "例如 gemini-cli / vertex",
     "provider_hint": "默认选中当前筛选的提供商，也可直接输入或选择其他名称。",
     "model_source_loading": "正在加载模型列表...",
-    "model_source_unsupported": "当前 CPA 版本不支持获取模型列表（仍可手动输入）。",
+    "model_source_unsupported": "当前 Token Pulse API 版本不支持获取模型列表（仍可手动输入）。",
     "model_source_loaded": "已加载 {{count}} 个模型，可在“原模型名称”中下拉选择；也可手动输入。留空保存将删除该提供商记录；开启“保留原名”会在保留原模型名的同时新增别名。",
     "alias_label": "模型别名",
     "alias_name_placeholder": "原模型名称",
@@ -837,9 +837,9 @@
     "view_mode_diagram": "概览",
     "view_mode_list": "管理",
     "provider_required": "请先填写提供商名称",
-    "upgrade_required": "当前 CPA 版本不支持模型别名功能，请升级 CPA 版本",
-    "upgrade_required_title": "需要升级 CPA 版本",
-    "upgrade_required_desc": "当前服务器版本不支持 OAuth 模型别名功能，请升级到最新版本的 CPA（CLI Proxy API）后重试。"
+    "upgrade_required": "当前 Token Pulse API 版本不支持模型别名功能，请升级 Token Pulse API 版本",
+    "upgrade_required_title": "需要升级 Token Pulse API 版本",
+    "upgrade_required_desc": "当前服务器版本不支持 OAuth 模型别名功能，请升级到最新版本的 Token Pulse API 后重试。"
   },
   "auth_login": {
     "codex_oauth_title": "Codex OAuth",
@@ -919,7 +919,7 @@
     "oauth_callback_required": "请先粘贴完整的回调 URL。",
     "oauth_callback_success": "回调 URL 已提交，请继续等待认证。",
     "oauth_callback_error": "提交回调 URL 失败:",
-    "oauth_callback_upgrade_hint": "请更新CLI Proxy API或检查连接",
+    "oauth_callback_upgrade_hint": "请更新 Token Pulse API或检查连接",
     "oauth_callback_status_success": "回调 URL 已提交，等待认证中...",
     "oauth_callback_status_error": "回调 URL 提交失败:",
     "missing_state": "无法获取认证状态参数",
@@ -1075,8 +1075,8 @@
     "copy_failed": "复制失败",
     "lines": "行",
     "removed": "已过滤",
-    "upgrade_required_title": "需要升级 CLI Proxy API",
-    "upgrade_required_desc": "当前服务器版本不支持日志查看功能，请升级到最新版本的 CLI Proxy API 以使用此功能。"
+    "upgrade_required_title": "需要升级 Token Pulse API",
+    "upgrade_required_desc": "当前服务器版本不支持日志查看功能，请升级到最新版本的 Token Pulse API 以使用此功能。"
   },
   "config_management": {
     "title": "配置面板",
@@ -1223,7 +1223,7 @@
         "add_title": "添加 API 密钥",
         "input_label": "API 密钥",
         "input_placeholder": "粘贴你的 API 密钥",
-        "input_hint": "此处仅修改本地配置文件内容，不会自动同步到 API 密钥管理接口",
+        "input_hint": "点击添加或更新后会直接写入 config.yaml",
         "error_empty": "请输入 API 密钥",
         "error_invalid": "API 密钥包含无效字符",
         "error_auth_index_required": "账号绑定策略下必须选择分流绑定",
@@ -1233,9 +1233,9 @@
         "auth_index_placeholder": "请选择分流绑定",
         "binding_label": "绑定认证文件",
         "binding_unbound": "未绑定认证文件",
-        "filter_label": "绑定认证文件",
-        "filter_all": "全部认证文件",
-        "filter_selected": "已选 {{count}} 个认证文件",
+        "filter_label": "绑定凭证筛选",
+        "filter_all": "绑定凭证筛选(可多选)",
+        "filter_selected": "已选 {{count}} 个凭证",
         "filter_persist": "保存筛选条件"
       },
       "payload_rules": {
@@ -1297,7 +1297,7 @@
     "card_idle_hint": "点击此处刷新额度"
   },
   "system_info": {
-    "title": "管理中心信息",
+    "title": "TPMC 信息",
     "about_title": "Token Pulse",
     "connection_status_title": "连接状态",
     "api_status_label": "API 状态:",
@@ -1328,9 +1328,9 @@
     "quick_links_title": "快捷链接",
     "quick_links_desc": "访问项目仓库和文档，获取帮助和更新。",
     "link_main_repo": "主程序仓库",
-    "link_main_repo_desc": "CLI Proxy API 核心程序源代码",
+    "link_main_repo_desc": "Token Pulse API 核心程序源代码",
     "link_webui_repo": "WebUI 仓库",
-    "link_webui_repo_desc": "管理中心前端界面源代码",
+    "link_webui_repo_desc": "Token Pulse 前端界面源代码",
     "link_docs": "使用教程",
     "link_docs_desc": "配置指南和使用说明",
     "clear_login_title": "本地登录信息",
@@ -1412,8 +1412,7 @@
   "language": {
     "switch": "语言",
     "chinese": "中文",
-    "english": "English",
-    "russian": "Русский"
+    "english": "English"
   },
   "theme": {
     "switch": "主题",
@@ -1429,9 +1428,9 @@
     "toggle_collapse": "收起侧边栏"
   },
   "footer": {
-    "api_version": "CLI Proxy API 版本",
+    "api_version": "Token Pulse API 版本",
     "build_date": "构建时间",
-    "version": "管理中心版本",
+    "version": "TPMC 版本",
     "author": "作者"
   }
 }

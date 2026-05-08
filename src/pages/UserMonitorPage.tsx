@@ -123,7 +123,7 @@ type PortalQuota = {
   windows: PortalQuotaWindow[];
 };
 
-const STORAGE_KEY = 'cli-proxy-user-monitor-api-key';
+const STORAGE_KEY = 'token-pulse-user-monitor-api-key';
 const LOG_PAGE_SIZE = 10;
 const AUTO_REFRESH_MS = 30 * 60 * 1000;
 const BIND_TIMEOUT_MS = 10 * 1000;

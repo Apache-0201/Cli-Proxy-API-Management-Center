@@ -267,7 +267,7 @@ export function VisualConfigEditor({
             />
             <Input
               label={t('config_management.visual.sections.remote.panel_release_url')}
-              placeholder="https://a1.dxycdn.com/gitrepo/ai-proxy-management/dist/index.html"
+              placeholder="https://a1.dxycdn.com/gitrepo/tpmc/dist/index.html"
               value={values.rmPanelReleaseUrl}
               onChange={(e) => onChange({ rmPanelReleaseUrl: e.target.value })}
               disabled={disabled}
@@ -283,7 +283,7 @@ export function VisualConfigEditor({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Input
             label={t('config_management.visual.sections.auth.auth_dir')}
-            placeholder="~/.cli-proxy-api"
+            placeholder="~/.token-pulse"
             value={values.authDir}
             onChange={(e) => onChange({ authDir: e.target.value })}
             disabled={disabled}

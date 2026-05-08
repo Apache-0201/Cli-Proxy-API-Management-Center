@@ -38,7 +38,7 @@
     "alias": "Alias",
     "failure": "Failure",
     "unknown_error": "Unknown error",
-    "quota_update_required": "Please update the CPA version or check for updates",
+    "quota_update_required": "Please update the Token Pulse API version or check for updates",
     "quota_check_credential": "Please check the credential status",
     "copy": "Copy",
     "status": "Status",
@@ -57,11 +57,11 @@
   "title": {
     "main": "Token Pulse",
     "login": "Token Pulse",
-    "abbr": "CPAMC"
+    "abbr": "TPMC"
   },
   "splash": {
     "title": "Token Pulse",
-    "subtitle": "Management Center"
+    "subtitle": "TPMC"
   },
   "auto_login": {
     "title": "Auto Login in Progress...",
@@ -190,8 +190,8 @@
     "routing_strategy_fill_first": "fill-first (prioritize)"
   },
   "api_keys": {
-    "title": "API Key List (api-keys)",
-    "description": "Manage proxy API keys from the local config and filter them by bound auth file.",
+    "title": "API Key Management",
+    "description": "Each entry represents one API key",
     "proxy_auth_title": "Proxy Service Authentication Keys",
     "add_button": "Add Key",
     "empty_title": "No API Keys",
@@ -462,7 +462,7 @@
   "auth_files": {
     "title": "Auth Files Management",
     "title_section": "Auth Files",
-    "description": "Manage all CLI Proxy JSON auth files here (e.g. Qwen, Gemini, Vertex). Uploading a credential immediately enables the corresponding AI integration.",
+    "description": "Manage all Token Pulse JSON auth files here (e.g. Qwen, Gemini, Vertex). Uploading a credential immediately enables the corresponding AI integration.",
     "upload_button": "Upload File",
     "delete_all_button": "Delete All",
     "empty_title": "No Auth Files",
@@ -556,7 +556,7 @@
     "models_empty": "No available models for this credential",
     "models_empty_desc": "This credential may not be loaded by the server yet, or no models are bound to it.",
     "models_unsupported": "This feature is not supported in the current version",
-    "models_unsupported_desc": "Please update CLI Proxy API to the latest version and try again",
+    "models_unsupported_desc": "Please update Token Pulse API to the latest version and try again",
     "models_excluded_badge": "Disabled",
     "models_excluded_hint": "This OAuth model is disabled",
     "status_toggle_label": "Enabled",
@@ -754,7 +754,7 @@
     "provider_hint": "Defaults to the current filter; pick an existing provider or type a new name.",
     "models_label": "Models to disable",
     "models_loading": "Loading models...",
-    "models_unsupported": "Current CPA version does not support fetching model lists.",
+    "models_unsupported": "Current Token Pulse API version does not support fetching model lists.",
     "models_loaded": "{{count}} models loaded. Check the models to disable.",
     "no_models_available": "No models available for this provider.",
     "save": "Save/Update",
@@ -775,9 +775,9 @@
     "provider_required": "Please enter a provider first",
     "scope_all": "Scope: All providers",
     "scope_provider": "Scope: {{provider}}",
-    "upgrade_required": "Current CPA version does not support OAuth model disablement. Please upgrade.",
-    "upgrade_required_title": "Please upgrade CLI Proxy API",
-    "upgrade_required_desc": "The current server version does not support fetching OAuth model disablement. Please upgrade to the latest CPA (CLI Proxy API) version and try again."
+    "upgrade_required": "Current Token Pulse API version does not support OAuth model disablement. Please upgrade.",
+    "upgrade_required_title": "Please upgrade Token Pulse API",
+    "upgrade_required_desc": "The current server version does not support fetching OAuth model disablement. Please upgrade to the latest Token Pulse API version and try again."
   },
   "oauth_model_alias": {
     "title": "OAuth Model Aliases",
@@ -787,7 +787,7 @@
     "provider_placeholder": "e.g. gemini-cli / vertex",
     "provider_hint": "Defaults to the current filter; pick an existing provider or type a new name.",
     "model_source_loading": "Loading models...",
-    "model_source_unsupported": "The current CPA version does not support fetching model lists (manual input still works).",
+    "model_source_unsupported": "The current Token Pulse API version does not support fetching model lists (manual input still works).",
     "model_source_loaded": "{{count}} models loaded. Use the dropdown in 'Source model name', or type custom values. Saving an empty list removes that provider. Enable 'Keep original' to keep the original name while adding the alias.",
     "alias_label": "Model aliases",
     "alias_name_placeholder": "Source model name",
@@ -837,9 +837,9 @@
     "view_mode_diagram": "Diagram",
     "view_mode_list": "List",
     "provider_required": "Please enter a provider first",
-    "upgrade_required": "This feature requires a newer CLI Proxy API (CPA) version. Please upgrade.",
-    "upgrade_required_title": "Please upgrade CLI Proxy API",
-    "upgrade_required_desc": "The current server does not support the OAuth model aliases API. Please upgrade to the latest CLI Proxy API (CPA) version."
+    "upgrade_required": "This feature requires a newer Token Pulse API version. Please upgrade.",
+    "upgrade_required_title": "Please upgrade Token Pulse API",
+    "upgrade_required_desc": "The current server does not support the OAuth model aliases API. Please upgrade to the latest Token Pulse API version."
   },
   "auth_login": {
     "codex_oauth_title": "Codex OAuth",
@@ -919,7 +919,7 @@
     "oauth_callback_required": "Please paste the full redirect URL first.",
     "oauth_callback_success": "Callback URL submitted. Continue waiting for authentication.",
     "oauth_callback_error": "Failed to submit callback URL:",
-    "oauth_callback_upgrade_hint": "Please update CLI Proxy API or check the connection.",
+    "oauth_callback_upgrade_hint": "Please update Token Pulse API or check the connection.",
     "oauth_callback_status_success": "Callback URL submitted, waiting for authentication...",
     "oauth_callback_status_error": "Callback URL submission failed:",
     "missing_state": "Unable to retrieve authentication state parameter",
@@ -1075,8 +1075,8 @@
     "copy_failed": "Copy failed",
     "lines": "lines",
     "removed": "Filtered",
-    "upgrade_required_title": "Please Upgrade CLI Proxy API",
-    "upgrade_required_desc": "The current server version does not support the logs viewing feature. Please upgrade to the latest version of CLI Proxy API to use this feature."
+    "upgrade_required_title": "Please Upgrade Token Pulse API",
+    "upgrade_required_desc": "The current server version does not support the logs viewing feature. Please upgrade to the latest version of Token Pulse API to use this feature."
   },
   "config_management": {
     "title": "Config Panel",
@@ -1223,7 +1223,7 @@
         "add_title": "Add API Key",
         "input_label": "API Key",
         "input_placeholder": "Paste your API key",
-        "input_hint": "This only modifies the local config file content, it will not sync to the API Key Management interface",
+        "input_hint": "Add or update writes directly to config.yaml",
         "error_empty": "Please enter an API key",
         "error_invalid": "API key contains invalid characters",
         "error_auth_index_required": "Auth binding is required for account-bind strategy",
@@ -1233,8 +1233,8 @@
         "auth_index_placeholder": "Select auth binding",
         "binding_label": "Bound auth file",
         "binding_unbound": "No bound auth file",
-        "filter_label": "Bound auth file",
-        "filter_all": "All auth files",
+        "filter_label": "Account binding credential filter",
+        "filter_all": "Account binding credential filter (multi-select)",
         "filter_selected": "{{count}} auth files selected",
         "filter_persist": "Save filter"
       },
@@ -1297,7 +1297,7 @@
     "card_idle_hint": "Click here to refresh quota"
   },
   "system_info": {
-    "title": "Management Center Info",
+    "title": "TPMC Info",
     "about_title": "Token Pulse",
     "connection_status_title": "Connection Status",
     "api_status_label": "API Status:",
@@ -1328,9 +1328,9 @@
     "quick_links_title": "Quick Links",
     "quick_links_desc": "Access project repositories and documentation for help and updates.",
     "link_main_repo": "Main Repository",
-    "link_main_repo_desc": "CLI Proxy API core program source code",
+    "link_main_repo_desc": "Token Pulse API core program source code",
     "link_webui_repo": "WebUI Repository",
-    "link_webui_repo_desc": "Management Center frontend source code",
+    "link_webui_repo_desc": "Token Pulse frontend source code",
     "link_docs": "Documentation",
     "link_docs_desc": "Usage tutorials and configuration guides",
     "clear_login_title": "Local Login Data",
@@ -1412,8 +1412,7 @@
   "language": {
     "switch": "Language",
     "chinese": "中文",
-    "english": "English",
-    "russian": "Русский"
+    "english": "English"
   },
   "theme": {
     "switch": "Theme",
@@ -1429,9 +1428,9 @@
     "toggle_collapse": "Collapse sidebar"
   },
   "footer": {
-    "api_version": "CLI Proxy API Version",
+    "api_version": "Token Pulse API Version",
     "build_date": "Build Time",
-    "version": "Management UI Version",
+    "version": "TPMC Version",
     "author": "Author"
   }
 }

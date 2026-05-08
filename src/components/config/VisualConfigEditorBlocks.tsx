@@ -60,7 +60,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
 }: {
   value: ProxyApiKeyEntry[];
   disabled?: boolean;
-  onChange: (nextValue: ProxyApiKeyEntry[]) => void;
+  onChange: (nextValue: ProxyApiKeyEntry[]) => void | Promise<void>;
   isAccountBind?: boolean;
   authBindingOptions?: AuthBindingOption[];
   defaultModelAccount?: string;
@@ -69,6 +69,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
 }) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
 
   const apiKeyInputId = useId();
   const apiKeyHintId = `${apiKeyInputId}-hint`;
@@ -192,10 +193,16 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   };
 
   const handleDelete = (entryId: string) => {
-    onChange(value.filter((e) => e.id !== entryId));
+    showConfirmation({
+      title: t('common.confirm'),
+      message: t('api_keys.delete_confirm'),
+      confirmText: t('common.delete'),
+      variant: 'danger',
+      onConfirm: () => onChange(value.filter((e) => e.id !== entryId)),
+    });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const trimmedKey = keyInputValue.trim();
     if (!trimmedKey) {
       setFormError(t('config_management.visual.api_keys.error_empty'));
@@ -222,9 +229,9 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     };
 
     if (editingEntryId === null) {
-      onChange([...value, newEntry]);
+      await onChange([...value, newEntry]);
     } else {
-      onChange(
+      await onChange(
         value.map((e) =>
           e.id === editingEntryId
             ? {
@@ -306,6 +313,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
         : t('config_management.visual.api_keys.filter_selected', {
             count: selectedAuthFilters.length,
           });
+  const shouldShowAuthFilter = enableAuthBindingFilter && isAccountBind && authFilterOptions.length > 0;
 
   const toggleAuthFilter = (optionValue: string) => {
     setSelectedAuthFilters((prev) =>
@@ -317,21 +325,9 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
 
   return (
     <div className="form-group" style={{ marginBottom: 0 }}>
-      <div
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
-      >
-        <label style={{ margin: 0 }}>{t('config_management.visual.api_keys.label')}</label>
-        <Button size="sm" onClick={openAddModal} disabled={disabled}>
-          {t('config_management.visual.api_keys.add')}
-        </Button>
-      </div>
-
-      {enableAuthBindingFilter && isAccountBind && authFilterOptions.length > 0 && (
-        <div className={styles.apiKeyFilterBar}>
+      <div className={styles.apiKeyToolbar}>
+        {shouldShowAuthFilter ? (
           <div className={styles.apiKeyFilterGroup} ref={filterWrapRef}>
-            <span className={styles.apiKeyFilterLabel}>
-              {t('config_management.visual.api_keys.filter_label')}
-            </span>
             <button
               type="button"
               className={styles.apiKeyFilterTrigger}
@@ -344,18 +340,6 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
             </button>
             {filterOpen && (
               <div className={styles.apiKeyFilterDropdown}>
-                <button
-                  type="button"
-                  className={`${styles.apiKeyFilterOption} ${
-                    selectedAuthFilters.length === 0 ? styles.apiKeyFilterOptionActive : ''
-                  }`}
-                  onClick={() => setSelectedAuthFilters([])}
-                >
-                  <span className={styles.apiKeyFilterCheck}>
-                    {selectedAuthFilters.length === 0 ? <IconCheck size={14} /> : null}
-                  </span>
-                  <span>{t('config_management.visual.api_keys.filter_all')}</span>
-                </button>
                 {authFilterOptions.map((option) => {
                   const active = selectedAuthFilters.includes(option.value);
                   return (
@@ -376,18 +360,23 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                 })}
               </div>
             )}
+            <label className={styles.apiKeyFilterPersist}>
+              <input
+                type="checkbox"
+                checked={persistAuthFilter}
+                disabled={disabled}
+                onChange={(event) => setPersistAuthFilter(event.target.checked)}
+              />
+              <span>{t('config_management.visual.api_keys.filter_persist')}</span>
+            </label>
           </div>
-          <label className={styles.apiKeyFilterPersist}>
-            <input
-              type="checkbox"
-              checked={persistAuthFilter}
-              disabled={disabled}
-              onChange={(event) => setPersistAuthFilter(event.target.checked)}
-            />
-            <span>{t('config_management.visual.api_keys.filter_persist')}</span>
-          </label>
-        </div>
-      )}
+        ) : (
+          <span />
+        )}
+        <Button size="sm" onClick={openAddModal} disabled={disabled}>
+          {t('config_management.visual.api_keys.add')}
+        </Button>
+      </div>
 
       {value.length === 0 ? (
         <div
@@ -421,7 +410,6 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                     <div className="item-subtitle">{maskApiKey(entry.key)}</div>
                     {isAccountBind && (
                       <div className={styles.apiKeyBindingMeta}>
-                        <span>{t('config_management.visual.api_keys.binding_label')}</span>
                         <strong>{resolveBindingLabel(bindingValue)}</strong>
                       </div>
                     )}
@@ -458,8 +446,6 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
           )}
         </div>
       )}
-
-      <div className="hint">{t('config_management.visual.api_keys.hint')}</div>
 
       <Modal
         open={modalOpen}

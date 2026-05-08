@@ -33,18 +33,17 @@ export const MAX_AUTH_FILES_PAGE_SIZE = 100;
 export const MAX_AUTH_FILE_SIZE = 10 * 1024 * 1024;
 
 // 本地存储键名
-export const STORAGE_KEY_AUTH = 'cli-proxy-auth';
-export const STORAGE_KEY_THEME = 'cli-proxy-theme';
-export const STORAGE_KEY_LANGUAGE = 'cli-proxy-language';
-export const STORAGE_KEY_SIDEBAR = 'cli-proxy-sidebar-collapsed';
-export const STORAGE_KEY_AUTH_FILES_PAGE_SIZE = 'cli-proxy-auth-files-page-size';
+export const STORAGE_KEY_AUTH = 'token-pulse-auth';
+export const STORAGE_KEY_THEME = 'token-pulse-theme';
+export const STORAGE_KEY_LANGUAGE = 'token-pulse-language';
+export const STORAGE_KEY_SIDEBAR = 'token-pulse-sidebar-collapsed';
+export const STORAGE_KEY_AUTH_FILES_PAGE_SIZE = 'token-pulse-auth-files-page-size';
 
 // 语言配置
-export const LANGUAGE_ORDER = defineLanguageOrder(['zh-CN', 'en', 'ru'] as const);
+export const LANGUAGE_ORDER = defineLanguageOrder(['zh-CN', 'en'] as const);
 export const LANGUAGE_LABEL_KEYS: Record<Language, string> = {
   'zh-CN': 'language.chinese',
-  en: 'language.english',
-  ru: 'language.russian'
+  en: 'language.english'
 };
 export const SUPPORTED_LANGUAGES = LANGUAGE_ORDER;
 

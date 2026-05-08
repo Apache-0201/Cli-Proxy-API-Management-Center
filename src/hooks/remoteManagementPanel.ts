@@ -1,5 +1,5 @@
 export const DEFAULT_PANEL_RELEASE_URL =
-  'https://a1.dxycdn.com/gitrepo/ai-proxy-management/dist/index.html';
+  'https://a1.dxycdn.com/gitrepo/tpmc/dist/index.html';
 
 type PanelYamlDocument = {
   setIn(path: readonly (string | number)[], value: unknown): void;

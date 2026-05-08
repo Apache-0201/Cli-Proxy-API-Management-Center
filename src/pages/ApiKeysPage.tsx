@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { ApiKeysCardEditor } from '@/components/config/VisualConfigEditorBlocks';
 import {
   buildAuthBindingOptions,
@@ -27,7 +26,6 @@ export function ApiKeysPage() {
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const {
     visualValues,
-    visualDirty,
     loadVisualValuesFromYaml,
     setVisualValues,
   } = useVisualConfig();
@@ -83,11 +81,8 @@ export function ApiKeysPage() {
     loadPageData();
   }, [loadPageData]);
 
-  const handleApiKeyEntriesChange = (apiKeyEntries: ProxyApiKeyEntry[]) => {
+  const handleApiKeyEntriesChange = async (apiKeyEntries: ProxyApiKeyEntry[]) => {
     setVisualValues({ apiKeyEntries });
-  };
-
-  const handleSave = async () => {
     setSaving(true);
     try {
       const nextYaml = updateApiKeyEntriesInYaml(
@@ -122,23 +117,8 @@ export function ApiKeysPage() {
   return (
     <div className={styles.container}>
       <div className={styles.pageHeader}>
-        <div className={styles.pageTitleGroup}>
-          <h1 className={styles.pageTitle}>{t('api_keys.title')}</h1>
-          <p className={styles.description}>{t('api_keys.description')}</p>
-        </div>
-        <div className={styles.headerActions}>
-          <Button variant="secondary" size="sm" onClick={loadPageData} disabled={loading || saving}>
-            {t('common.refresh')}
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleSave}
-            disabled={disableControls || !visualDirty}
-            loading={saving}
-          >
-            {t('config_management.save')}
-          </Button>
-        </div>
+        <h1 className={styles.pageTitle}>{t('api_keys.title')}</h1>
+        <p className={styles.description}>{t('api_keys.description')}</p>
       </div>
 
       {error && <div className={styles.errorBox}>{error}</div>}
