@@ -105,11 +105,13 @@
       "cached": "Cached"
     },
     "hourly_performance": {
-      "title": "Avg RPM - First Token Latency",
+      "title": "Avg RPM - TTFT Segments",
       "avg_rpm": "Avg RPM",
       "avg_first_token_latency": "Avg First Token Latency",
+      "avg_local_queue_latency": "Local Queue/Dispatch",
+      "avg_upstream_first_token_latency": "Upstream First Byte",
       "rpm_axis": "Avg RPM",
-      "latency_axis": "First Token Latency (ms)"
+      "latency_axis": "TTFT Segment Latency (ms)"
     },
     "channel": {
       "title": "Channel Statistics",
@@ -186,6 +188,9 @@
       "header_total": "Total Tokens",
       "header_cache": "Cache",
       "header_total_duration": "First/Total",
+      "latency_local": "Local",
+      "latency_upstream": "Upstream",
+      "latency_total": "Total First Token",
       "header_response_speed": "Speed (tok/s)",
       "header_time": "Time",
       "header_actions": "Actions",

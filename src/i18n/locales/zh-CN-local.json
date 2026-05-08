@@ -105,11 +105,13 @@
       "cached": "缓存"
     },
     "hourly_performance": {
-      "title": "平均 RPM - 首字平均耗时",
+      "title": "平均 RPM - TTFT 分段",
       "avg_rpm": "平均 RPM",
       "avg_first_token_latency": "首字平均耗时",
+      "avg_local_queue_latency": "本地排队/调度",
+      "avg_upstream_first_token_latency": "上游首包",
       "rpm_axis": "平均 RPM",
-      "latency_axis": "首字平均耗时 (ms)"
+      "latency_axis": "TTFT 分段耗时 (ms)"
     },
     "channel": {
       "title": "渠道统计",
@@ -186,6 +188,9 @@
       "header_total": "总 Token",
       "header_cache": "缓存",
       "header_total_duration": "首字/总耗时",
+      "latency_local": "本地",
+      "latency_upstream": "上游",
+      "latency_total": "总首字",
       "header_response_speed": "tok/s",
       "header_time": "时间",
       "header_actions": "操作",
