@@ -14,6 +14,8 @@ import {
   getProviderDisplayParts,
   buildMonitorTimeRangeParams,
   formatCompactTokenNumber,
+  formatMonitorLatencySeconds,
+  resolveMonitorLogLatencyMetrics,
   type DateRange,
 } from '@/utils/monitor';
 import styles from '@/pages/MonitorPage.module.scss';
@@ -51,6 +53,7 @@ interface LogEntry {
   inputTokens: number;
   outputTokens: number;
   cachedTokens: number;
+  totalDurationMs: number;
   firstTokenLatencyMs: number;
   authIndex: string;
 }
@@ -139,6 +142,7 @@ export function RequestLogs({
       const source = item.source || 'unknown';
       const { provider, masked } = getProviderDisplayParts(source, providerMap);
       const timestampMs = item.timestamp ? new Date(item.timestamp).getTime() : 0;
+      const latency = resolveMonitorLogLatencyMetrics(item);
       return {
         id: `${item.timestamp}-${item.api_key}-${item.model}-${index}`,
         timestamp: item.timestamp,
@@ -152,7 +156,8 @@ export function RequestLogs({
         inputTokens: item.input_tokens || 0,
         outputTokens: item.output_tokens || 0,
         cachedTokens: item.cached_tokens || 0,
-        firstTokenLatencyMs: item.total_duration_ms || 0,
+        totalDurationMs: latency.totalDurationMs,
+        firstTokenLatencyMs: latency.firstTokenLatencyMs,
         authIndex: item.auth_index || '',
       };
     },
@@ -284,17 +289,6 @@ export function RequestLogs({
 
   const formatNumber = (num: number) => num.toLocaleString('zh-CN');
 
-  const formatDuration = (ms: number) => {
-    if (!ms || ms <= 0) return '-';
-    const seconds = ms / 1000;
-    if (seconds >= 60) {
-      const minutes = Math.floor(seconds / 60);
-      const remainSec = seconds - minutes * 60;
-      return `${minutes}m${remainSec.toFixed(1)}s`;
-    }
-    return `${seconds.toFixed(1)}s`;
-  };
-
   const formatCacheHitRate = (cached: number, input: number) => {
     if (!input || input <= 0) return '-';
     return `${((cached / input) * 100).toFixed(1)}%`;
@@ -335,6 +329,8 @@ export function RequestLogs({
     const disabled = isModelDisabled(entry.source, entry.model);
     const authDisplayName = entry.authIndex || '-';
     const channelDisplayName = formatSourceDisplay(entry.source, entry.authIndex);
+    const totalDuration = formatMonitorLatencySeconds(entry.totalDurationMs);
+    const firstTokenLatency = formatMonitorLatencySeconds(entry.firstTokenLatencyMs);
 
     const apiKeyName = apiKeyNameMap[entry.apiKey];
 
@@ -381,9 +377,9 @@ export function RequestLogs({
         </td>
         <td
           className={styles.latencyCell}
-          title={entry.firstTokenLatencyMs > 0 ? `${entry.firstTokenLatencyMs} ms` : '-'}
+          title={`总耗时: ${totalDuration}; 首字耗时: ${firstTokenLatency}`}
         >
-          {formatDuration(entry.firstTokenLatencyMs)}
+          {totalDuration} / {firstTokenLatency}
         </td>
         <td>{formatTimestamp(entry.timestamp)}</td>
         <td className={styles.actionCell}>
@@ -550,7 +546,7 @@ export function RequestLogs({
                       <th className={styles.numericCell}>{t('monitor.logs.header_output')}</th>
                       <th className={styles.cacheCell}>{t('monitor.logs.header_cache')}</th>
                       <th className={styles.latencyCell}>
-                        {t('monitor.logs.header_first_token_latency')}
+                        {t('monitor.logs.header_total_duration')}
                       </th>
                       <th>{t('monitor.logs.header_time')}</th>
                       <th className={styles.actionCell}>{t('monitor.logs.header_actions')}</th>

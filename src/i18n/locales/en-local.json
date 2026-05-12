@@ -185,7 +185,7 @@
       "header_output": "Output",
       "header_total": "Total Tokens",
       "header_cache": "Cache",
-      "header_total_duration": "First/Total",
+      "header_total_duration": "Total/First",
       "header_time": "Time",
       "header_actions": "Actions",
       "showing": "Showing {{start}}-{{end}} of {{total}}",

@@ -44,7 +44,11 @@ import {
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
 import type { CodexRateLimitInfo, CodexUsagePayload, CodexUsageWindow, Theme } from '@/types';
-import { formatCompactTokenNumber } from '@/utils/monitor';
+import {
+  formatCompactTokenNumber,
+  formatMonitorLatencySeconds,
+  resolveMonitorLogLatencyMetrics,
+} from '@/utils/monitor';
 import { formatCodexResetLabel, normalizeNumberValue, normalizePlanType } from '@/utils/quota';
 import styles from './UserMonitorPage.module.scss';
 
@@ -106,6 +110,7 @@ type PortalLogRow = {
   input: number;
   output: number;
   cached: number;
+  totalDurationMs: number;
   firstTokenLatencyMs: number;
 };
 
@@ -350,12 +355,6 @@ function formatHourLabel(value: string, includeDate: boolean): string {
   return `${formatDate(date)} ${hour}:00`;
 }
 
-function formatLatency(ms: number): string {
-  if (!ms || ms <= 0) return '-';
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
 function maskPortalKey(key: string): string {
   const trimmed = key.trim();
   if (!trimmed) return '';
@@ -417,6 +416,7 @@ function makeHourlyPoints(hoursData: MonitorHourlyTokensData, includeDate: boole
 }
 
 function toLogRow(item: MonitorRequestLogItem, index: number): PortalLogRow {
+  const latency = resolveMonitorLogLatencyMetrics(item);
   return {
     id: `${item.timestamp}-${item.model}-${index}`,
     timestamp: item.timestamp,
@@ -425,7 +425,8 @@ function toLogRow(item: MonitorRequestLogItem, index: number): PortalLogRow {
     input: item.input_tokens || 0,
     output: item.output_tokens || 0,
     cached: item.cached_tokens || 0,
-    firstTokenLatencyMs: item.first_token_latency_ms || 0,
+    totalDurationMs: latency.totalDurationMs,
+    firstTokenLatencyMs: latency.firstTokenLatencyMs,
   };
 }
 
@@ -1354,7 +1355,7 @@ export function UserMonitorPage() {
                 <th>输入</th>
                 <th>输出</th>
                 <th>缓存</th>
-                <th>首字耗时</th>
+                <th>总/首字耗时</th>
               </tr>
             </thead>
             <tbody>
@@ -1371,23 +1372,29 @@ export function UserMonitorPage() {
                   </td>
                 </tr>
               ) : (
-                logRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{formatDateTime(row.timestamp)}</td>
-                    <td title={row.model}>{row.model}</td>
-                    <td>
-                      <span
-                        className={`${styles.statusPill} ${row.failed ? styles.failed : styles.success}`}
-                      >
-                        {row.failed ? '失败' : '成功'}
-                      </span>
-                    </td>
-                    <td>{formatCompactTokenNumber(row.input)}</td>
-                    <td>{formatCompactTokenNumber(row.output)}</td>
-                    <td>{formatCompactTokenNumber(row.cached)}</td>
-                    <td>{formatLatency(row.firstTokenLatencyMs)}</td>
-                  </tr>
-                ))
+                logRows.map((row) => {
+                  const totalDuration = formatMonitorLatencySeconds(row.totalDurationMs);
+                  const firstTokenLatency = formatMonitorLatencySeconds(row.firstTokenLatencyMs);
+                  return (
+                    <tr key={row.id}>
+                      <td>{formatDateTime(row.timestamp)}</td>
+                      <td title={row.model}>{row.model}</td>
+                      <td>
+                        <span
+                          className={`${styles.statusPill} ${row.failed ? styles.failed : styles.success}`}
+                        >
+                          {row.failed ? '失败' : '成功'}
+                        </span>
+                      </td>
+                      <td>{formatCompactTokenNumber(row.input)}</td>
+                      <td>{formatCompactTokenNumber(row.output)}</td>
+                      <td>{formatCompactTokenNumber(row.cached)}</td>
+                      <td title={`总耗时: ${totalDuration}; 首字耗时: ${firstTokenLatency}`}>
+                        {totalDuration} / {firstTokenLatency}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

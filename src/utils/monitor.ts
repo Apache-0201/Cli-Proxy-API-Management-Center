@@ -17,6 +17,34 @@ export interface DateRange {
  */
 export type MonitorQueryRange = number | 'yesterday' | 'dayBeforeYesterday' | 'custom';
 
+export interface MonitorLogLatencyMetrics {
+  totalDurationMs: number;
+  firstTokenLatencyMs: number;
+}
+
+type MonitorLogLatencySource = Partial<{
+  total_duration_ms: number;
+  first_token_latency_ms: number;
+}>;
+
+function normalizeLatencyMs(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+export function resolveMonitorLogLatencyMetrics(
+  item: MonitorLogLatencySource
+): MonitorLogLatencyMetrics {
+  return {
+    totalDurationMs: normalizeLatencyMs(item.total_duration_ms),
+    firstTokenLatencyMs: normalizeLatencyMs(item.first_token_latency_ms),
+  };
+}
+
+export function formatMonitorLatencySeconds(ms: number): string {
+  if (!ms || ms <= 0) return '-';
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
 /**
  * 构造监控接口的时间查询参数
  */
@@ -317,4 +345,3 @@ export function createDisableState(
     : `${maskSecret(source)} / ${model}`;
   return { source, model, displayName, step: 1 };
 }
-

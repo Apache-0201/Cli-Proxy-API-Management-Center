@@ -185,7 +185,7 @@
       "header_output": "输出",
       "header_total": "总 Token",
       "header_cache": "缓存",
-      "header_total_duration": "首字/总耗时",
+      "header_total_duration": "总/首字耗时",
       "header_time": "时间",
       "header_actions": "操作",
       "showing": "显示 {{start}}-{{end}} 条，共 {{total}} 条",
