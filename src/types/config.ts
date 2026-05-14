@@ -6,16 +6,16 @@
 import type { GeminiKeyConfig, ProviderKeyConfig, OpenAIProviderConfig } from './provider';
 import type { AmpcodeConfig } from './ampcode';
 
-export interface QuotaExceededConfig {
-  switchProject?: boolean;
-  switchPreviewModel?: boolean;
+export interface QuotaWarningConfig {
+  webhookUrl?: string;
+  threshold?: number;
 }
 
 export interface Config {
   debug?: boolean;
   proxyUrl?: string;
   requestRetry?: number;
-  quotaExceeded?: QuotaExceededConfig;
+  quotaWarning?: QuotaWarningConfig;
   usageStatisticsEnabled?: boolean;
   requestLog?: boolean;
   loggingToFile?: boolean;
@@ -38,7 +38,7 @@ export type RawConfigSection =
   | 'debug'
   | 'proxy-url'
   | 'request-retry'
-  | 'quota-exceeded'
+  | 'quota-warning'
   | 'usage-statistics-enabled'
   | 'request-log'
   | 'logging-to-file'

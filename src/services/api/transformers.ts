@@ -362,11 +362,24 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
     }
   }
 
-  const quota = raw['quota-exceeded'] ?? raw.quotaExceeded;
-  if (isRecord(quota)) {
-    config.quotaExceeded = {
-      switchProject: normalizeBoolean(quota['switch-project'] ?? quota.switchProject),
-      switchPreviewModel: normalizeBoolean(quota['switch-preview-model'] ?? quota.switchPreviewModel)
+  const quotaWarning = raw['quota-warning'] ?? raw.quotaWarning;
+  if (isRecord(quotaWarning)) {
+    const threshold = quotaWarning.threshold;
+    const parsedThreshold =
+      typeof threshold === 'number'
+        ? threshold
+        : typeof threshold === 'string' && threshold.trim() !== ''
+          ? Number(threshold)
+          : undefined;
+
+    config.quotaWarning = {
+      webhookUrl:
+        typeof quotaWarning['webhook-url'] === 'string'
+          ? quotaWarning['webhook-url']
+          : typeof quotaWarning.webhookUrl === 'string'
+            ? quotaWarning.webhookUrl
+            : undefined,
+      threshold: Number.isFinite(parsedThreshold) ? parsedThreshold : undefined
     };
   }
 

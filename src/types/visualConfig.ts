@@ -9,11 +9,15 @@ export type VisualConfigFieldPath =
   | 'logsMaxTotalSizeMb'
   | 'requestRetry'
   | 'maxRetryInterval'
+  | 'quotaWarningThreshold'
   | 'streaming.keepaliveSeconds'
   | 'streaming.bootstrapRetries'
   | 'streaming.nonstreamKeepaliveInterval';
 
-export type VisualConfigValidationErrorCode = 'port_range' | 'non_negative_integer';
+export type VisualConfigValidationErrorCode =
+  | 'port_range'
+  | 'non_negative_integer'
+  | 'percentage_range';
 
 export type VisualConfigValidationErrors = Partial<
   Record<VisualConfigFieldPath, VisualConfigValidationErrorCode>
@@ -71,8 +75,8 @@ export type VisualConfigValues = {
   forceModelPrefix: boolean;
   requestRetry: string;
   maxRetryInterval: string;
-  quotaSwitchProject: boolean;
-  quotaSwitchPreviewModel: boolean;
+  quotaWarningWebhookUrl: string;
+  quotaWarningThreshold: string;
   routingStrategy: 'round-robin' | 'fill-first' | 'sf' | 'account-bind';
   defaultModelAccount: string;
   wsAuth: boolean;
@@ -124,8 +128,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   forceModelPrefix: false,
   requestRetry: '',
   maxRetryInterval: '',
-  quotaSwitchProject: true,
-  quotaSwitchPreviewModel: true,
+  quotaWarningWebhookUrl: '',
+  quotaWarningThreshold: '',
   routingStrategy: 'round-robin',
   defaultModelAccount: '',
   wsAuth: false,

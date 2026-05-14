@@ -1183,12 +1183,12 @@
           "ws_auth_desc": "Enable WebSocket authentication (/v1/ws)"
         },
         "quota": {
-          "title": "Quota Fallback",
-          "description": "Fallback strategy when quota is exceeded",
-          "switch_project": "Switch Project",
-          "switch_project_desc": "Automatically switch to another project when quota is exceeded",
-          "switch_preview_model": "Switch to Preview Model",
-          "switch_preview_model_desc": "Switch to preview model version when quota is exceeded"
+          "title": "Quota Warning",
+          "description": "Send a WeCom bot notification when credential quota drops below the threshold",
+          "webhook_url": "Push URL",
+          "webhook_url_hint": "Only WeCom bot webhook URLs are supported",
+          "threshold": "Warning Quota",
+          "threshold_hint": "Use remaining quota percentage, for example 20 means warn below 20%"
         },
         "streaming": {
           "title": "Streaming Configuration",
@@ -1276,6 +1276,7 @@
         "validation_blocked": "Fix validation errors before saving",
         "port_range": "Enter a valid port between 1 and 65535",
         "non_negative_integer": "Enter a non-negative whole number",
+        "percentage_range": "Enter a whole-number percentage from 0 to 100",
         "payload_invalid_number": "Enter a valid number",
         "payload_invalid_boolean": "Choose true or false",
         "payload_invalid_json": "Enter valid JSON"

@@ -1183,12 +1183,12 @@
           "ws_auth_desc": "启用 WebSocket 连接认证 (/v1/ws)"
         },
         "quota": {
-          "title": "配额回退",
-          "description": "配额耗尽时的回退策略",
-          "switch_project": "切换项目",
-          "switch_project_desc": "配额耗尽时自动切换到其他项目",
-          "switch_preview_model": "切换预览模型",
-          "switch_preview_model_desc": "配额耗尽时切换到预览版本模型"
+          "title": "额度预警",
+          "description": "凭证剩余额度低于阈值时发送企业微信机器人通知",
+          "webhook_url": "推送地址",
+          "webhook_url_hint": "仅支持企业微信机器人 Webhook 地址",
+          "threshold": "预警配额",
+          "threshold_hint": "按剩余额度百分比填写，例如 20 表示低于 20% 时预警"
         },
         "streaming": {
           "title": "流式传输配置",
@@ -1276,6 +1276,7 @@
         "validation_blocked": "请先修复表单校验错误再保存",
         "port_range": "请输入 1 到 65535 之间的有效端口",
         "non_negative_integer": "请输入非负整数",
+        "percentage_range": "请输入 0 到 100 之间的整数百分比",
         "payload_invalid_number": "请输入有效数字",
         "payload_invalid_boolean": "请选择 true 或 false",
         "payload_invalid_json": "请输入有效的 JSON"

@@ -37,7 +37,7 @@ const SECTION_KEYS: RawConfigSection[] = [
   'debug',
   'proxy-url',
   'request-retry',
-  'quota-exceeded',
+  'quota-warning',
   'usage-statistics-enabled',
   'request-log',
   'logging-to-file',
@@ -64,8 +64,8 @@ const extractSectionValue = (config: Config | null, section?: RawConfigSection) 
       return config.proxyUrl;
     case 'request-retry':
       return config.requestRetry;
-    case 'quota-exceeded':
-      return config.quotaExceeded;
+    case 'quota-warning':
+      return config.quotaWarning;
     case 'usage-statistics-enabled':
       return config.usageStatisticsEnabled;
     case 'request-log':
@@ -199,8 +199,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         case 'request-retry':
           nextConfig.requestRetry = value as Config['requestRetry'];
           break;
-        case 'quota-exceeded':
-          nextConfig.quotaExceeded = value as Config['quotaExceeded'];
+        case 'quota-warning':
+          nextConfig.quotaWarning = value as Config['quotaWarning'];
           break;
         case 'usage-statistics-enabled':
           nextConfig.usageStatisticsEnabled = value as Config['usageStatisticsEnabled'];

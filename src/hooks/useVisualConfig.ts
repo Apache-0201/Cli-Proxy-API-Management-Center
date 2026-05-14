@@ -513,6 +513,14 @@ function getPortError(value: string): 'port_range' | undefined {
   return parsed >= 1 && parsed <= 65535 ? undefined : 'port_range';
 }
 
+function getPercentageError(value: string): 'percentage_range' | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d+$/.test(trimmed)) return 'percentage_range';
+  const parsed = Number(trimmed);
+  return parsed >= 0 && parsed <= 100 ? undefined : 'percentage_range';
+}
+
 export function getVisualConfigValidationErrors(
   values: VisualConfigValues
 ): VisualConfigValidationErrors {
@@ -521,6 +529,7 @@ export function getVisualConfigValidationErrors(
     logsMaxTotalSizeMb: getNonNegativeIntegerError(values.logsMaxTotalSizeMb),
     requestRetry: getNonNegativeIntegerError(values.requestRetry),
     maxRetryInterval: getNonNegativeIntegerError(values.maxRetryInterval),
+    quotaWarningThreshold: getPercentageError(values.quotaWarningThreshold),
     'streaming.keepaliveSeconds': getNonNegativeIntegerError(values.streaming.keepaliveSeconds),
     'streaming.bootstrapRetries': getNonNegativeIntegerError(values.streaming.bootstrapRetries),
     'streaming.nonstreamKeepaliveInterval': getNonNegativeIntegerError(
@@ -770,7 +779,7 @@ export function useVisualConfig() {
       const parsed = asRecord(parsedRaw) ?? {};
       const tls = asRecord(parsed.tls);
       const remoteManagement = asRecord(parsed['remote-management']);
-      const quotaExceeded = asRecord(parsed['quota-exceeded']);
+      const quotaWarning = asRecord(parsed['quota-warning']);
       const routing = asRecord(parsed.routing);
       const payload = asRecord(parsed.payload);
       const streaming = asRecord(parsed.streaming);
@@ -807,8 +816,9 @@ export function useVisualConfig() {
         maxRetryInterval: String(parsed['max-retry-interval'] ?? ''),
         wsAuth: Boolean(parsed['ws-auth']),
 
-        quotaSwitchProject: Boolean(quotaExceeded?.['switch-project'] ?? true),
-        quotaSwitchPreviewModel: Boolean(quotaExceeded?.['switch-preview-model'] ?? true),
+        quotaWarningWebhookUrl:
+          typeof quotaWarning?.['webhook-url'] === 'string' ? quotaWarning['webhook-url'] : '',
+        quotaWarningThreshold: String(quotaWarning?.threshold ?? ''),
 
         routingStrategy:
           routing?.strategy === 'fill-first'
@@ -934,15 +944,23 @@ export function useVisualConfig() {
         setIntFromStringInDoc(doc, ['max-retry-interval'], values.maxRetryInterval);
         setBooleanInDoc(doc, ['ws-auth'], values.wsAuth);
 
+        if (docHas(doc, ['quota-exceeded'])) {
+          doc.deleteIn(['quota-exceeded']);
+        }
+
         if (
-          docHas(doc, ['quota-exceeded']) ||
-          !values.quotaSwitchProject ||
-          !values.quotaSwitchPreviewModel
+          docHas(doc, ['quota-warning']) ||
+          values.quotaWarningWebhookUrl.trim() ||
+          values.quotaWarningThreshold.trim()
         ) {
-          ensureMapInDoc(doc, ['quota-exceeded']);
-          doc.setIn(['quota-exceeded', 'switch-project'], values.quotaSwitchProject);
-          doc.setIn(['quota-exceeded', 'switch-preview-model'], values.quotaSwitchPreviewModel);
-          deleteIfMapEmpty(doc, ['quota-exceeded']);
+          ensureMapInDoc(doc, ['quota-warning']);
+          setStringInDoc(doc, ['quota-warning', 'webhook-url'], values.quotaWarningWebhookUrl);
+          setIntFromStringInDoc(
+            doc,
+            ['quota-warning', 'threshold'],
+            values.quotaWarningThreshold
+          );
+          deleteIfMapEmpty(doc, ['quota-warning']);
         }
 
         if (docHas(doc, ['routing']) || values.routingStrategy !== 'round-robin') {

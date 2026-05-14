@@ -152,6 +152,10 @@ export function VisualConfigEditor({
   const logsMaxSizeError = getValidationMessage(t, validationErrors?.logsMaxTotalSizeMb);
   const requestRetryError = getValidationMessage(t, validationErrors?.requestRetry);
   const maxRetryIntervalError = getValidationMessage(t, validationErrors?.maxRetryInterval);
+  const quotaWarningThresholdError = getValidationMessage(
+    t,
+    validationErrors?.quotaWarningThreshold
+  );
   const keepaliveError = getValidationMessage(t, validationErrors?.['streaming.keepaliveSeconds']);
   const bootstrapRetriesError = getValidationMessage(
     t,
@@ -459,22 +463,29 @@ export function VisualConfigEditor({
         title={t('config_management.visual.sections.quota.title')}
         description={t('config_management.visual.sections.quota.description')}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <ToggleRow
-            title={t('config_management.visual.sections.quota.switch_project')}
-            description={t('config_management.visual.sections.quota.switch_project_desc')}
-            checked={values.quotaSwitchProject}
+        <SectionGrid>
+          <Input
+            label={t('config_management.visual.sections.quota.webhook_url')}
+            type="url"
+            placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
+            value={values.quotaWarningWebhookUrl}
+            onChange={(e) => onChange({ quotaWarningWebhookUrl: e.target.value })}
             disabled={disabled}
-            onChange={(quotaSwitchProject) => onChange({ quotaSwitchProject })}
+            hint={t('config_management.visual.sections.quota.webhook_url_hint')}
           />
-          <ToggleRow
-            title={t('config_management.visual.sections.quota.switch_preview_model')}
-            description={t('config_management.visual.sections.quota.switch_preview_model_desc')}
-            checked={values.quotaSwitchPreviewModel}
+          <Input
+            label={t('config_management.visual.sections.quota.threshold')}
+            type="number"
+            min={0}
+            max={100}
+            placeholder="20"
+            value={values.quotaWarningThreshold}
+            onChange={(e) => onChange({ quotaWarningThreshold: e.target.value })}
             disabled={disabled}
-            onChange={(quotaSwitchPreviewModel) => onChange({ quotaSwitchPreviewModel })}
+            error={quotaWarningThresholdError}
+            hint={t('config_management.visual.sections.quota.threshold_hint')}
           />
-        </div>
+        </SectionGrid>
       </ConfigSection>
 
       <ConfigSection
