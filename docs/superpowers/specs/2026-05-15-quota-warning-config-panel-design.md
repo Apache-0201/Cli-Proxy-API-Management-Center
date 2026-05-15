@@ -23,6 +23,8 @@ quota-warning:
 ```
 
 - 保存视觉配置时清理旧的 `quota-exceeded` 配置段，避免继续维护无效配置。
+- 修改 `quota-warning.threshold` 后，系统立即检查当前 Codex 凭证额度，并对符合新阈值的凭证发送通知。
+- 通知内容使用固定 Markdown 模板，和企业微信机器人卡片展示保持一致。
 
 ## 非目标
 
@@ -56,19 +58,45 @@ quota-warning:
 - 如果 YAML 中存在 `quota-exceeded`，保存时删除该配置段。
 - 不把旧的 `quota-exceeded` 字段迁移到 `quota-warning`，两者语义不同，自动迁移会制造错误配置。
 
+阈值变更行为：
+
+- 用户保存配置后，如果 `quota-warning` 从未启用变成启用，或者 `threshold` 发生变化，后端立即扫描当前 Codex 凭证。
+- 对每个当前剩余额度低于新 `threshold` 的凭证，立即发送一条企业微信机器人通知。
+- 同一轮配置版本、同一凭证、同一额度窗口、同一重置时间、同一阈值只发送一次，避免重复刷屏。
+- 只因推送地址变化但阈值不变时，不强制重发历史已发送通知；这保持语义简单，避免把“换 webhook”变成补发系统。
+
+通知模板：
+
+```markdown
+### Token Pulse 额度预警
+> 凭证名称: {credential_name}
+> 5小时限额: {remaining_percent}%
+> 重置时间: {reset_time}
+```
+
+字段说明：
+
+- `{credential_name}` 优先使用凭证备注 `note`，没有备注时再使用 label、账号、索引、文件名或稳定身份。
+- `{remaining_percent}` 使用当前 5 小时窗口剩余额度百分比。
+- `{reset_time}` 使用本地时间格式 `YYYY-MM-DD HH:mm`；没有重置时间时显示 `-`。
+
 ## 数据流
 
 1. 配置面板从 YAML 读取 `quota-warning.webhook-url` 和 `quota-warning.threshold`。
 2. 用户在“额度预警”卡片修改推送地址和百分比阈值。
 3. 前端校验 `threshold` 是否为 `0-100` 的整数。
 4. 保存视觉配置时，前端写回 `quota-warning`，并删除旧 `quota-exceeded`。
-5. 后端加载配置后，复用现有 `quota-warning` 告警逻辑，在符合阈值时通过企业微信机器人发送通知。
+5. 后端加载配置后，判断 `quota-warning` 是否新启用或阈值是否变化。
+6. 如果需要触发配置变更检查，后端立即查询当前 Codex 凭证额度。
+7. 对低于新阈值的凭证，后端通过企业微信机器人发送固定 Markdown 通知。
 
 ## 错误处理
 
 - `预警配额` 为空：不写入阈值，保持配置关闭或不完整状态，由后端现有启用条件决定是否触发。
 - `预警配额` 非整数或超出 `0-100`：前端阻止保存并显示校验错误。
 - `推送地址` 不是企业微信机器人地址：前端仅提示“仅支持企业微信机器人 Webhook 地址”；强校验由后端现有发送逻辑兜底，避免前端重复维护规则。
+- 阈值变更后额度查询失败：记录失败，不阻塞配置保存；后续正常额度检查仍可触发通知。
+- 企业微信发送失败：允许后端清理本次去重记录，下一次符合条件时可以重试。
 
 ## 测试
 
@@ -82,7 +110,10 @@ quota-warning:
 
 后端验证：
 
-- 本次不改后端逻辑；如果实现过程中触碰后端配置结构或告警逻辑，需要运行相关 Go 测试，至少覆盖 `internal/api/handlers/management` 下的 quota warning 测试。
+- 修改 `quota-warning.threshold` 后，后端立即查询当前 Codex 凭证并发送符合新阈值的通知。
+- 通知内容匹配固定模板：`Token Pulse 额度预警`、`凭证名称`、`5小时限额`、`重置时间`。
+- 同一配置版本内重复检查不会重复发送同一凭证同一窗口的通知。
+- 运行 `go test ./internal/api/handlers/management -run 'QuotaWarning|PutConfigYAMLDispatchesQuotaWarningsOnThresholdChange'`。
 
 ## 原则
 
