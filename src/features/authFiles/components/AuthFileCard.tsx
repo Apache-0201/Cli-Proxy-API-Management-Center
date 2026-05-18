@@ -3,7 +3,14 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { IconBot, IconCode, IconDownload, IconInfo, IconTrash2 } from '@/components/ui/icons';
+import {
+  IconBot,
+  IconCode,
+  IconDownload,
+  IconInfo,
+  IconTrash2,
+  IconTriangleAlert,
+} from '@/components/ui/icons';
 import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { AuthFileItem } from '@/types';
 import { resolveAuthProvider } from '@/utils/quota';
@@ -214,20 +221,18 @@ export function AuthFileCard(props: AuthFileCardProps) {
           )}
 
           <div className={styles.cardActions}>
-            <span
-              className={`${styles.healthStatusIcon} ${hasStatusWarning ? styles.healthStatusIconWarning : ''}`}
-              aria-label={
-                hasStatusWarning
-                  ? t('auth_files.status_warning_label', { defaultValue: '认证文件异常提示' })
-                  : t('auth_files.status_normal_label', { defaultValue: '认证文件状态提示' })
-              }
-              tabIndex={hasStatusWarning ? 0 : -1}
-            >
-              <IconInfo className={styles.actionIcon} size={16} />
-              {hasStatusWarning && (
+            {hasStatusWarning && (
+              <span
+                className={styles.healthStatusIcon}
+                aria-label={t('auth_files.status_warning_label', {
+                  defaultValue: '认证文件异常提示',
+                })}
+                tabIndex={0}
+              >
+                <IconTriangleAlert className={styles.actionIcon} size={16} />
                 <span className={styles.healthStatusBubble}>{rawStatusMessage}</span>
-              )}
-            </span>
+              </span>
+            )}
             {showModelsButton && (
               <Button
                 variant="secondary"

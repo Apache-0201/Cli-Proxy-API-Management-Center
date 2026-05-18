@@ -589,6 +589,8 @@
 }
 
 .fileName {
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
@@ -967,18 +969,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   margin-right: auto;
-  flex-shrink: 0;
-  color: var(--text-primary);
-  background-color: var(--bg-tertiary);
+  flex: 0 0 auto;
+  border: 1px solid var(--warning-border);
   border-radius: 6px;
-  cursor: default;
-}
-
-.healthStatusIconWarning {
+  background-color: var(--warning-bg);
   color: var(--warning-text);
+  cursor: default;
 
   &:hover,
   &:focus-visible {
@@ -997,8 +996,8 @@
 
 .healthStatusBubble {
   position: absolute;
+  bottom: calc(100% + 8px);
   left: 0;
-  bottom: calc(100% + 10px);
   z-index: $z-dropdown;
   max-width: min(280px, calc(100vw - 48px));
   padding: 8px 10px;
@@ -1025,7 +1024,7 @@
   &::before {
     content: '';
     position: absolute;
-    left: 12px;
+    left: 8px;
     top: 100%;
     border: 6px solid transparent;
     border-top-color: var(--warning-border);
@@ -1034,7 +1033,7 @@
   &::after {
     content: '';
     position: absolute;
-    left: 13px;
+    left: 9px;
     top: 100%;
     border: 5px solid transparent;
     border-top-color: var(--warning-bg);
