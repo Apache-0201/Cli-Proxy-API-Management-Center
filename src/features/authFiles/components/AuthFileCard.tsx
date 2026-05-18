@@ -194,12 +194,6 @@ export function AuthFileCard(props: AuthFileCardProps) {
             </div>
           )}
 
-          {rawStatusMessage && hasStatusWarning && (
-            <div className={styles.healthStatusMessage} title={rawStatusMessage}>
-              {rawStatusMessage}
-            </div>
-          )}
-
           <div className={styles.cardStats}>
             <span className={`${styles.statPill} ${styles.statSuccess}`}>
               {t('stats.success')}: {fileStats.success}
@@ -220,6 +214,20 @@ export function AuthFileCard(props: AuthFileCardProps) {
           )}
 
           <div className={styles.cardActions}>
+            <span
+              className={`${styles.healthStatusIcon} ${hasStatusWarning ? styles.healthStatusIconWarning : ''}`}
+              aria-label={
+                hasStatusWarning
+                  ? t('auth_files.status_warning_label', { defaultValue: '认证文件异常提示' })
+                  : t('auth_files.status_normal_label', { defaultValue: '认证文件状态提示' })
+              }
+              tabIndex={hasStatusWarning ? 0 : -1}
+            >
+              <IconInfo className={styles.actionIcon} size={16} />
+              {hasStatusWarning && (
+                <span className={styles.healthStatusBubble}>{rawStatusMessage}</span>
+              )}
+            </span>
             {showModelsButton && (
               <Button
                 variant="secondary"
