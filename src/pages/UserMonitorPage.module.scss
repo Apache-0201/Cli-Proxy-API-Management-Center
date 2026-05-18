@@ -647,6 +647,17 @@
   }
 }
 
+.chartCacheRate {
+  color: var(--text-tertiary) !important;
+  font-variant-numeric: tabular-nums;
+
+  strong {
+    color: #f97316;
+    font-size: 15px;
+    font-weight: 800;
+  }
+}
+
 .segmentGroups {
   display: flex;
   align-items: center;

@@ -27,6 +27,7 @@ import {
 } from 'chart.js';
 import { Chart } from 'react-chartjs-2';
 import { Button } from '@/components/ui/Button';
+import { UserKeyShareDonut } from '@/components/monitor/UserKeyShareDonut';
 import {
   IconActivity,
   IconChartLine,
@@ -134,6 +135,12 @@ const AUTO_REFRESH_MS = 30 * 60 * 1000;
 const BIND_TIMEOUT_MS = 10 * 1000;
 const FIVE_HOUR_SECONDS = 18000;
 const WEEK_SECONDS = 604800;
+const CHART_LEGEND_ORDER = new Map([
+  ['总 Token', 0],
+  ['缓存', 1],
+  ['输入', 2],
+  ['输出', 3],
+]);
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -367,12 +374,13 @@ function visibleTokenTotal(point: Pick<ChartPoint, 'input' | 'output'>): number 
   return point.input + point.output;
 }
 
-function cachedOverlayRange(
-  point: Pick<ChartPoint, 'input' | 'output' | 'cached'>
-): [number, number] {
-  const total = visibleTokenTotal(point);
-  const cappedCached = Math.min(point.cached, total);
-  return [total - cappedCached, total];
+function visibleInputTokens(point: Pick<ChartPoint, 'input' | 'cached'>): number {
+  return Math.max(point.input - point.cached, 0);
+}
+
+function formatCacheHitRate(cached: number, input: number): string {
+  if (input <= 0) return '--';
+  return `${((cached / input) * 100).toFixed(1)}%`;
 }
 
 function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): ChartPoint[] {
@@ -385,6 +393,7 @@ function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): Ch
     const input = item?.input_tokens || 0;
     const output = item?.output_tokens || 0;
     const cached = item?.cached_tokens || 0;
+    const total = input + output;
     points.push({
       key: dateKey,
       label: formatDate(day),
@@ -393,7 +402,7 @@ function makeDailyPoints(items: MonitorDailyTrendItem[], window: DateWindow): Ch
       output,
       reasoning: item?.reasoning_tokens || 0,
       cached,
-      total: input + output,
+      total,
       requests: item?.requests || 0,
       failed: item?.failed_requests || 0,
     });
@@ -411,7 +420,9 @@ function makeHourlyPoints(hoursData: MonitorHourlyTokensData, includeDate: boole
     output: hoursData.output_tokens[index] || 0,
     reasoning: hoursData.reasoning_tokens[index] || 0,
     cached: hoursData.cached_tokens[index] || 0,
-    total: (hoursData.input_tokens[index] || 0) + (hoursData.output_tokens[index] || 0),
+    total:
+      hoursData.total_tokens[index] ||
+      (hoursData.input_tokens[index] || 0) + (hoursData.output_tokens[index] || 0),
   }));
 }
 
@@ -873,12 +884,12 @@ export function UserMonitorPage() {
           pointBackgroundColor: '#ffffff',
           pointBorderWidth: 2,
           yAxisID: 'yTotal',
-          order: 1,
+          order: 0,
         },
         {
           type: 'bar' as const,
           label: '输入',
-          data: chartPoints.map((point) => point.input),
+          data: chartPoints.map(visibleInputTokens),
           backgroundColor: '#1d7af3',
           borderColor: '#1d7af3',
           borderWidth: 0,
@@ -887,7 +898,21 @@ export function UserMonitorPage() {
           categoryPercentage: 0.72,
           stack: 'tokens',
           yAxisID: 'y',
-          order: 3,
+          order: 1,
+        },
+        {
+          type: 'bar' as const,
+          label: '缓存',
+          data: chartPoints.map((point) => point.cached),
+          backgroundColor: '#ff832b',
+          borderColor: '#ff832b',
+          borderWidth: 0,
+          borderRadius: 4,
+          barPercentage: 0.62,
+          categoryPercentage: 0.72,
+          stack: 'tokens',
+          yAxisID: 'y',
+          order: 1,
         },
         {
           type: 'bar' as const,
@@ -901,22 +926,7 @@ export function UserMonitorPage() {
           categoryPercentage: 0.72,
           stack: 'tokens',
           yAxisID: 'y',
-          order: 3,
-        },
-        {
-          type: 'bar' as const,
-          label: '缓存',
-          data: chartPoints.map(cachedOverlayRange),
-          backgroundColor: '#ff832b',
-          borderColor: '#ff832b',
-          borderWidth: 0,
-          borderRadius: 4,
-          barPercentage: 0.62,
-          categoryPercentage: 0.72,
-          borderSkipped: false,
-          grouped: false,
-          yAxisID: 'y',
-          order: 2,
+          order: 1,
         },
       ],
     }),
@@ -924,9 +934,20 @@ export function UserMonitorPage() {
   );
 
   const chartSuggestedMax = useMemo(() => {
-    const maxValue = Math.max(0, ...chartPoints.map(visibleTokenTotal));
+    const maxValue = Math.max(
+      0,
+      ...chartPoints.map((point) => point.total || visibleTokenTotal(point))
+    );
     return maxValue > 0 ? maxValue * 1.12 : undefined;
   }, [chartPoints]);
+
+  const chartCacheHitRate = useMemo(() => {
+    const input = chartPoints.reduce((sum, point) => sum + point.input, 0);
+    const cached = chartPoints.reduce((sum, point) => sum + point.cached, 0);
+    return formatCacheHitRate(cached, input);
+  }, [chartPoints]);
+
+  const keyShareParams = useMemo(() => toMonitorWindowParams(getYearWindow()), []);
 
   const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(
     () => ({
@@ -953,6 +974,8 @@ export function UserMonitorPage() {
             boxWidth: 9,
             boxHeight: 9,
             padding: 18,
+            sort: (a, b) =>
+              (CHART_LEGEND_ORDER.get(a.text) ?? 99) - (CHART_LEGEND_ORDER.get(b.text) ?? 99),
           },
         },
         tooltip: {
@@ -974,7 +997,7 @@ export function UserMonitorPage() {
                 label === '总 Token'
                   ? point?.total || 0
                   : label === '输入'
-                    ? point?.input || 0
+                    ? visibleInputTokens(point || { input: 0, cached: 0 })
                     : label === '输出'
                       ? point?.output || 0
                       : point?.cached || 0;
@@ -1254,11 +1277,23 @@ export function UserMonitorPage() {
         ))}
       </section>
 
+      {boundKey ? (
+        <UserKeyShareDonut
+          apiKey={boundKey}
+          params={keyShareParams}
+          refreshKey={refreshSeed}
+          isDark={isDark}
+        />
+      ) : null}
+
       <section className={styles.panel}>
         <div className={styles.panelHeader}>
           <div>
             <h2>历史 Token 消耗</h2>
             <p>{chartSubtitle}</p>
+            <p className={styles.chartCacheRate}>
+              缓存命中率 <strong>{chartCacheHitRate}</strong>
+            </p>
           </div>
           <div className={styles.segmentGroups}>
             <div className={styles.segment}>

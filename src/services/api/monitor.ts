@@ -237,7 +237,11 @@ export interface MonitorKeyStatsResponse {
 
 export interface MonitorKeyTokenStatsItem {
   api_key: string;
+  api_key_name?: string;
+  display_name?: string;
+  is_current_key?: boolean;
   auth_index: string;
+  auth_note?: string;
   requests: number;
   total_tokens: number;
   account_tokens: number;
@@ -252,6 +256,12 @@ export interface MonitorKeyTokenStatsResponse {
   total: number;
   total_tokens: number;
   account_totals: Record<string, number>;
+  panel_title?: string;
+  current_key?: {
+    api_key: string;
+    api_key_name?: string;
+    display_name?: string;
+  };
   time_range?: {
     start_time?: string;
     end_time?: string;
@@ -450,4 +460,7 @@ export const publicMonitorApi = {
 
   getHourlyTokens: (params: MonitorTimeRangeQuery & { hours?: number } = {}) =>
     getPublicMonitor<MonitorHourlyTokensData>('/hourly-tokens', params),
+
+  getKeyTokenStats: (params: MonitorTimeRangeQuery = {}) =>
+    getPublicMonitor<MonitorKeyTokenStatsResponse>('/key-token-stats', params),
 };
