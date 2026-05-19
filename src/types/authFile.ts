@@ -29,8 +29,16 @@ export interface AuthFileItem {
   unavailable?: boolean;
   status?: string;
   statusMessage?: string;
+  lastError?: {
+    code?: string;
+    message?: string;
+    retryable?: boolean;
+    httpStatus?: number;
+    http_status?: number;
+  };
   costCenter?: string;
   lastRefresh?: string | number;
+  nextRetryAfter?: string | number;
   modified?: number;
   [key: string]: unknown;
 }

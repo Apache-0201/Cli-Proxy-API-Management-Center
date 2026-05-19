@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
@@ -54,6 +55,116 @@ export type AuthFileCardProps = {
 };
 
 const MAX_BOUND_KEY_TAGS = 4;
+
+const STATUS_HINT_KEYS: Record<string, string> = {
+  unauthorized: 'auth_files.status_warning_hint_unauthorized',
+  payment_required: 'auth_files.status_warning_hint_payment_required',
+  not_found: 'auth_files.status_warning_hint_not_found',
+  'quota exhausted': 'auth_files.status_warning_hint_quota',
+  quota: 'auth_files.status_warning_hint_quota',
+  'transient upstream error': 'auth_files.status_warning_hint_transient',
+  'request failed': 'auth_files.status_warning_hint_request_failed',
+  'context canceled': 'auth_files.status_warning_hint_context_canceled',
+};
+
+const readRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const readText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+const readNumber = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+const readBoolean = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
+
+const formatStatusTime = (value: unknown): string => {
+  if (value === undefined || value === null || value === '') return '';
+  const date =
+    typeof value === 'number'
+      ? new Date(value < 1e12 ? value * 1000 : value)
+      : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+};
+
+const addStatusLine = (lines: string[], line: string) => {
+  const trimmed = line.trim();
+  if (!trimmed || lines.includes(trimmed)) return;
+  lines.push(trimmed);
+};
+
+const resolveStatusHint = (statusMessage: string, code: string, t: TFunction): string => {
+  const candidates = [statusMessage, code]
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  for (const value of candidates) {
+    const key = STATUS_HINT_KEYS[value];
+    if (key) return t(key);
+  }
+  return '';
+};
+
+const buildStatusWarningLines = (
+  file: AuthFileItem,
+  statusMessage: string,
+  t: TFunction
+): string[] => {
+  const lines: string[] = [];
+  const lastError = readRecord(file['last_error'] ?? file.lastError);
+  const status = readText(file.status);
+  const code = readText(lastError?.code);
+  const errorMessage = readText(lastError?.message);
+  const httpStatus = readNumber(lastError?.http_status ?? lastError?.httpStatus);
+  const retryable = readBoolean(lastError?.retryable);
+  const nextRetryAfter = formatStatusTime(file['next_retry_after'] ?? file.nextRetryAfter);
+  const unavailable = file.unavailable === true;
+
+  addStatusLine(lines, `${t('auth_files.status_warning_message')}: ${statusMessage}`);
+  if (status || unavailable) {
+    addStatusLine(
+      lines,
+      `${t('auth_files.status_warning_state')}: ${[status || '', unavailable ? 'unavailable' : '']
+        .filter(Boolean)
+        .join(' / ')}`
+    );
+  }
+  if (code || httpStatus !== null) {
+    addStatusLine(
+      lines,
+      `${t('auth_files.status_warning_error')}: ${[
+        code || '',
+        httpStatus !== null ? `HTTP ${httpStatus}` : '',
+      ]
+        .filter(Boolean)
+        .join(' / ')}`
+    );
+  }
+  if (errorMessage && errorMessage !== statusMessage) {
+    addStatusLine(lines, `${t('auth_files.status_warning_detail')}: ${errorMessage}`);
+  }
+  const hint = resolveStatusHint(statusMessage, code, t);
+  if (hint) {
+    addStatusLine(lines, `${t('auth_files.status_warning_possible_reason')}: ${hint}`);
+  }
+  if (retryable !== null) {
+    addStatusLine(
+      lines,
+      `${t('auth_files.status_warning_retryable')}: ${retryable ? t('common.yes') : t('common.no')}`
+    );
+  }
+  if (nextRetryAfter) {
+    addStatusLine(lines, `${t('auth_files.status_warning_next_retry')}: ${nextRetryAfter}`);
+  }
+
+  return lines.length > 0 ? lines : [statusMessage];
+};
 
 const resolveQuotaType = (file: AuthFileItem): QuotaProviderType | null => {
   const provider = resolveAuthProvider(file);
@@ -113,6 +224,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
   const rawStatusMessage = getAuthFileStatusMessage(file);
   const hasStatusWarning =
     Boolean(rawStatusMessage) && !HEALTHY_STATUS_MESSAGES.has(rawStatusMessage.toLowerCase());
+  const statusWarningLines = hasStatusWarning
+    ? buildStatusWarningLines(file, rawStatusMessage, t)
+    : [];
 
   const priorityValue = parsePriorityValue(file.priority ?? file['priority']);
   const noteValue = typeof file.note === 'string' ? file.note.trim() : '';
@@ -241,7 +355,13 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 tabIndex={0}
               >
                 <IconTriangleAlert className={styles.actionIcon} size={16} />
-                <span className={styles.healthStatusBubble}>{rawStatusMessage}</span>
+                <span className={styles.healthStatusBubble}>
+                  {statusWarningLines.map((line) => (
+                    <span key={line} className={styles.healthStatusBubbleLine}>
+                      {line}
+                    </span>
+                  ))}
+                </span>
               </span>
             )}
             {showModelsButton && (

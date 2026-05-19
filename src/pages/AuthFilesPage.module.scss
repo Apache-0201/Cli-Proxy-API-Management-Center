@@ -214,13 +214,7 @@
 }
 
 .costCenterGroup {
-  padding-bottom: 24px;
-  border-bottom: 1px dashed var(--border-color);
-
-  &:last-child {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
+  min-width: 0;
 }
 
 .costCenterHeader {
@@ -1037,20 +1031,21 @@
 
 .healthStatusBubble {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   left: 0;
   z-index: $z-dropdown;
-  width: max-content;
-  min-width: 168px;
-  max-width: min(280px, calc(100vw - 48px));
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--warning-border);
-  background-color: var(--warning-bg);
-  color: var(--warning-text);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+  width: 320px;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warning-color) 45%, var(--border-color));
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.2),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.55;
   font-weight: 500;
   text-align: left;
   word-break: normal;
@@ -1071,7 +1066,7 @@
     left: 8px;
     top: 100%;
     border: 6px solid transparent;
-    border-top-color: var(--warning-border);
+    border-top-color: color-mix(in srgb, var(--warning-color) 45%, var(--border-color));
   }
 
   &::after {
@@ -1080,7 +1075,20 @@
     left: 9px;
     top: 100%;
     border: 5px solid transparent;
-    border-top-color: var(--warning-bg);
+    border-top-color: var(--bg-primary);
+  }
+}
+
+.healthStatusBubbleLine {
+  display: block;
+
+  & + & {
+    margin-top: 4px;
+  }
+
+  &:first-child {
+    color: var(--warning-text);
+    font-weight: 700;
   }
 }
 
