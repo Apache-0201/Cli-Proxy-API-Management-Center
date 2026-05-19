@@ -11,8 +11,8 @@
 .header {
   display: flex;
   align-items: flex-start;
-  justify-content: flex-start;
-  gap: 24px;
+  justify-content: space-between;
+  gap: 18px;
   margin-bottom: 14px;
 }
 
@@ -32,6 +32,48 @@
     color: var(--text-secondary);
     font-size: 13px;
     line-height: 1.5;
+  }
+}
+
+.rangeSegment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--bg-tertiary);
+
+  button {
+    min-width: 54px;
+    height: 32px;
+    border: 0;
+    border-radius: 9999px;
+    padding: 0 14px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background 0.16s ease,
+      color 0.16s ease,
+      transform 0.16s ease;
+
+    &:hover {
+      color: var(--text-primary);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &.active {
+      background: var(--primary-color);
+      color: #fff;
+      box-shadow: none;
+    }
   }
 }
 
@@ -178,7 +220,19 @@
   }
 
   .header {
+    flex-direction: column;
+    align-items: stretch;
     margin-bottom: 18px;
+  }
+
+  .rangeSegment {
+    width: 100%;
+    overflow-x: auto;
+
+    button {
+      min-width: 58px;
+      flex: 1 0 auto;
+    }
   }
 
   .title {

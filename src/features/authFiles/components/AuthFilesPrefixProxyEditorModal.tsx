@@ -122,6 +122,14 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                   disabled={disableControls || editor.saving || !editor.json}
                   onChange={(e) => onChange('note', e.target.value)}
                 />
+                <Input
+                  label={t('auth_files.cost_center_label')}
+                  value={editor.costCenter}
+                  placeholder={t('auth_files.cost_center_placeholder')}
+                  hint={t('auth_files.cost_center_hint')}
+                  disabled={disableControls || editor.saving || !editor.json}
+                  onChange={(e) => onChange('costCenter', e.target.value)}
+                />
                 {editor.isCodexFile && (
                   <div className="form-group">
                     <label>{t('ai_providers.codex_websockets_label')}</label>

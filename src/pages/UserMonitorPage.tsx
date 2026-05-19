@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArcElement,
   BarController,
@@ -73,6 +67,8 @@ type ChartMode = 'daily' | 'intraday';
 const DEFAULT_CHART_RANGE: PortalRange = 1;
 const DEFAULT_CHART_MODE: ChartMode = 'intraday';
 const DEFAULT_LOG_RANGE: PortalRange = 1;
+const DEFAULT_KEY_SHARE_RANGE: PortalRange = 1;
+const PORTAL_RANGE_OPTIONS: readonly PortalRange[] = ['dayBeforeYesterday', 'yesterday', 1, 7, 30];
 const USER_MONITOR_DOC_URL = 'https://wiki.dxy.net/pages/viewpage.action?pageId=367939510';
 
 type DateWindow = {
@@ -174,9 +170,10 @@ function getCodexWindowSeconds(window?: CodexUsageWindow | null): number | null 
   return normalizeNumberValue(window.limit_window_seconds ?? window.limitWindowSeconds);
 }
 
-function pickCodexQuotaWindows(
-  limitInfo?: CodexRateLimitInfo | null
-): { fiveHourWindow: CodexUsageWindow | null; weeklyWindow: CodexUsageWindow | null } {
+function pickCodexQuotaWindows(limitInfo?: CodexRateLimitInfo | null): {
+  fiveHourWindow: CodexUsageWindow | null;
+  weeklyWindow: CodexUsageWindow | null;
+} {
   const primaryWindow = limitInfo?.primary_window ?? limitInfo?.primaryWindow ?? null;
   const secondaryWindow = limitInfo?.secondary_window ?? limitInfo?.secondaryWindow ?? null;
   const rawWindows = [primaryWindow, secondaryWindow];
@@ -508,6 +505,7 @@ export function UserMonitorPage() {
   const [intradayDate, setIntradayDate] = useState<string | null>(null);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartPoints, setChartPoints] = useState<ChartPoint[]>([]);
+  const [keyShareRange, setKeyShareRange] = useState<PortalRange>(DEFAULT_KEY_SHARE_RANGE);
 
   const [logRange, setLogRange] = useState<PortalRange>(DEFAULT_LOG_RANGE);
   const [logPage, setLogPage] = useState(1);
@@ -948,8 +946,8 @@ export function UserMonitorPage() {
   }, [chartPoints]);
 
   const keyShareParams = useMemo(
-    () => toMonitorWindowParams(getRangeWindow(chartRange)),
-    [chartRange]
+    () => toMonitorWindowParams(getRangeWindow(keyShareRange)),
+    [keyShareRange]
   );
 
   const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(
@@ -1286,6 +1284,12 @@ export function UserMonitorPage() {
           params={keyShareParams}
           refreshKey={refreshSeed}
           isDark={isDark}
+          activeRange={keyShareRange}
+          rangeOptions={PORTAL_RANGE_OPTIONS.map((range) => ({
+            value: range,
+            label: formatRangeLabel(range),
+          }))}
+          onRangeChange={(range) => setKeyShareRange(range as PortalRange)}
         />
       ) : null}
 
@@ -1300,7 +1304,7 @@ export function UserMonitorPage() {
           </div>
           <div className={styles.segmentGroups}>
             <div className={styles.segment}>
-              {(['dayBeforeYesterday', 'yesterday', 1, 7, 30] as PortalRange[]).map((range) => (
+              {PORTAL_RANGE_OPTIONS.map((range) => (
                 <button
                   key={String(range)}
                   type="button"

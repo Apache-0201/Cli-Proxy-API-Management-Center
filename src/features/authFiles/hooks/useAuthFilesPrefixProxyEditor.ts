@@ -19,7 +19,8 @@ export type PrefixProxyEditorField =
   | 'excludedModelsText'
   | 'disableCooling'
   | 'websocket'
-  | 'note';
+  | 'note'
+  | 'costCenter';
 
 export type PrefixProxyEditorFieldValue = string | boolean;
 
@@ -40,6 +41,8 @@ export type PrefixProxyEditorState = {
   websocket: boolean;
   note: string;
   noteTouched: boolean;
+  costCenter: string;
+  costCenterTouched: boolean;
 };
 
 export type UseAuthFilesPrefixProxyEditorOptions = {
@@ -105,6 +108,15 @@ const buildPrefixProxyUpdatedText = (editor: PrefixProxyEditorState | null): str
     }
   }
 
+  if (editor.costCenterTouched) {
+    const costCenterValue = editor.costCenter.trim();
+    if (costCenterValue) {
+      next.cost_center = costCenterValue;
+    } else if ('cost_center' in next) {
+      delete next.cost_center;
+    }
+  }
+
   return JSON.stringify(next);
 };
 
@@ -160,6 +172,8 @@ export function useAuthFilesPrefixProxyEditor(
       websocket: false,
       note: '',
       noteTouched: false,
+      costCenter: '',
+      costCenterTouched: false,
     });
 
     try {
@@ -210,6 +224,7 @@ export function useAuthFilesPrefixProxyEditor(
       const disableCoolingValue = parseDisableCoolingValue(json.disable_cooling);
       const websocketValue = parseDisableCoolingValue(json.websocket);
       const note = typeof json.note === 'string' ? json.note : '';
+      const costCenter = typeof json.cost_center === 'string' ? json.cost_center : '';
 
       setPrefixProxyEditor((prev) => {
         if (!prev || prev.fileName !== name) return prev;
@@ -228,6 +243,8 @@ export function useAuthFilesPrefixProxyEditor(
           websocket: websocketValue ?? false,
           note,
           noteTouched: false,
+          costCenter,
+          costCenterTouched: false,
           error: null,
         };
       });
@@ -253,6 +270,9 @@ export function useAuthFilesPrefixProxyEditor(
       if (field === 'excludedModelsText') return { ...prev, excludedModelsText: String(value) };
       if (field === 'disableCooling') return { ...prev, disableCooling: String(value) };
       if (field === 'note') return { ...prev, note: String(value), noteTouched: true };
+      if (field === 'costCenter') {
+        return { ...prev, costCenter: String(value), costCenterTouched: true };
+      }
       return { ...prev, websocket: Boolean(value) };
     });
   };

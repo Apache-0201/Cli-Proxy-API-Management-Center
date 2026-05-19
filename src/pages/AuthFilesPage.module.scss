@@ -207,6 +207,43 @@
   }
 }
 
+.costCenterGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.costCenterGroup {
+  padding-bottom: 28px;
+  border-bottom: 1px dashed var(--border-color);
+
+  &:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+
+.costCenterHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 7px 16px;
+  border: 1px solid color-mix(in srgb, var(--primary-color) 22%, var(--border-color));
+  border-radius: $radius-full;
+  background: color-mix(in srgb, var(--primary-color) 7%, var(--bg-primary));
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+
+  small {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 // 卡片网格
 .fileGrid {
   display: grid;

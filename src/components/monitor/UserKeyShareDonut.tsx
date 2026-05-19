@@ -26,6 +26,9 @@ export interface UserKeyShareDonutProps {
   refreshKey?: number;
   isDark?: boolean;
   className?: string;
+  rangeOptions?: Array<{ value: string | number; label: string }>;
+  activeRange?: string | number;
+  onRangeChange?: (range: string | number) => void;
 }
 
 type KeyShareSlice = {
@@ -220,6 +223,9 @@ export function UserKeyShareDonut({
   refreshKey = 0,
   isDark = false,
   className,
+  rangeOptions,
+  activeRange,
+  onRangeChange,
 }: UserKeyShareDonutProps) {
   const [remoteData, setRemoteData] = useState<MonitorKeyTokenStatsResponse | null>(null);
   const [remoteLoading, setRemoteLoading] = useState(false);
@@ -259,7 +265,8 @@ export function UserKeyShareDonut({
 
   const activeData = data !== undefined ? data : remoteData;
   const activeLoading = loading || remoteLoading;
-  const title = activeData?.panel_title?.trim() || getCurrentKeyLabel(activeData, apiKey) || '当前凭证';
+  const title =
+    activeData?.panel_title?.trim() || getCurrentKeyLabel(activeData, apiKey) || '当前凭证';
   const { slices, totalTokens } = useMemo(
     () => buildSlices(activeData, apiKey),
     [activeData, apiKey]
@@ -324,10 +331,7 @@ export function UserKeyShareDonut({
 
       <div className={styles.list}>
         {slices.map((slice) => (
-          <div
-            key={slice.id}
-            className={`${styles.row} ${slice.current ? styles.currentRow : ''}`}
-          >
+          <div key={slice.id} className={`${styles.row} ${slice.current ? styles.currentRow : ''}`}>
             <div className={styles.name}>
               <span className={styles.dot} style={{ backgroundColor: slice.color }} />
               <span className={styles.label} title={slice.title}>
@@ -354,6 +358,24 @@ export function UserKeyShareDonut({
           <h3>{title}</h3>
           <p>Top 10 Key / 占比</p>
         </div>
+        {rangeOptions?.length ? (
+          <div className={styles.rangeSegment} aria-label="Key 占比时间筛选">
+            {rangeOptions.map((option) => {
+              const active = String(option.value) === String(activeRange);
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  className={active ? styles.active : ''}
+                  onClick={() => onRangeChange?.(option.value)}
+                  aria-pressed={active}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
       {content}
     </section>

@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -18,21 +10,9 @@ import { buildApiKeyConfigMap, getRoutingBindingConfig } from '@/hooks/useVisual
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { copyToClipboard } from '@/utils/clipboard';
-import {
-  MAX_CARD_PAGE_SIZE,
-  MIN_CARD_PAGE_SIZE,
-  clampCardPageSize,
-  getTypeColor,
-  getTypeLabel,
-  isRuntimeOnlyAuthFile,
-  normalizeProviderKey,
-  parsePriorityValue,
-  type ResolvedTheme,
-} from '@/features/authFiles/constants';
+import { isRuntimeOnlyAuthFile, type ResolvedTheme } from '@/features/authFiles/constants';
 import { AuthFileCard } from '@/features/authFiles/components/AuthFileCard';
 import { AvailableModelsCard } from '@/features/authFiles/components/AvailableModelsCard';
 import { AuthFileDetailModal } from '@/features/authFiles/components/AuthFileDetailModal';
@@ -40,27 +20,12 @@ import { AuthFileModelsModal } from '@/features/authFiles/components/AuthFileMod
 import { AuthFilesPrefixProxyEditorModal } from '@/features/authFiles/components/AuthFilesPrefixProxyEditorModal';
 import { OAuthExcludedCard } from '@/features/authFiles/components/OAuthExcludedCard';
 import { OAuthModelAliasCard } from '@/features/authFiles/components/OAuthModelAliasCard';
-import iconAntigravity from '@/assets/icons/antigravity.svg';
-import iconClaude from '@/assets/icons/claude.svg';
-import iconCodex from '@/assets/icons/codex.svg';
-import iconGemini from '@/assets/icons/gemini.svg';
-import iconIflow from '@/assets/icons/iflow.svg';
-import iconKimiDark from '@/assets/icons/kimi-dark.svg';
-import iconKimiLight from '@/assets/icons/kimi-light.svg';
-import iconQwen from '@/assets/icons/qwen.svg';
-import iconVertex from '@/assets/icons/vertex.svg';
 import { useAuthFilesData } from '@/features/authFiles/hooks/useAuthFilesData';
 import { useAuthFilesModels } from '@/features/authFiles/hooks/useAuthFilesModels';
 import { useAuthFilesOauth } from '@/features/authFiles/hooks/useAuthFilesOauth';
 import { useAuthFilesPrefixProxyEditor } from '@/features/authFiles/hooks/useAuthFilesPrefixProxyEditor';
 import { useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
 import { useAuthFilesStatusBarCache } from '@/features/authFiles/hooks/useAuthFilesStatusBarCache';
-import {
-  isAuthFilesSortMode,
-  readAuthFilesUiState,
-  writeAuthFilesUiState,
-  type AuthFilesSortMode,
-} from '@/features/authFiles/uiState';
 import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
 import { configFileApi } from '@/services/api';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
@@ -74,28 +39,7 @@ const easeSmoothScroll = (progress: number) =>
   progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 const BATCH_BAR_BASE_TRANSFORM = 'translateX(-50%)';
 const BATCH_BAR_HIDDEN_TRANSFORM = 'translateX(-50%) translateY(56px)';
-const AUTH_FILE_FILTER_ICONS: Record<string, string | { light: string; dark: string }> = {
-  antigravity: iconAntigravity,
-  aistudio: iconGemini,
-  claude: iconClaude,
-  codex: iconCodex,
-  gemini: iconGemini,
-  'gemini-cli': iconGemini,
-  iflow: iconIflow,
-  kimi: { light: iconKimiLight, dark: iconKimiDark },
-  qwen: iconQwen,
-  vertex: iconVertex,
-};
-
-const getFilterTagIcon = (type: string, resolvedTheme: ResolvedTheme): string | null => {
-  const iconEntry = AUTH_FILE_FILTER_ICONS[normalizeProviderKey(type)];
-  if (!iconEntry) return null;
-  return typeof iconEntry === 'string'
-    ? iconEntry
-    : resolvedTheme === 'dark'
-      ? iconEntry.dark
-      : iconEntry.light;
-};
+const NOTE_DATE_PATTERN = /\/\s*(\d{4}-\d{2}-\d{2})/;
 
 const resolveAuthIdentity = (file: AuthFileItem): string => {
   const identity = file['auth_identity'] ?? file.authIdentity;
@@ -108,6 +52,19 @@ const resolveApiKeyDisplayLabel = (name: string, clientKey: string): string => {
   return maskApiKey(clientKey);
 };
 
+const resolveCostCenter = (file: AuthFileItem): string => {
+  const value = file.costCenter ?? file['cost_center'];
+  return typeof value === 'string' ? value.trim() : '';
+};
+
+const resolveNoteDateTime = (file: AuthFileItem): number | null => {
+  const note = typeof file.note === 'string' ? file.note : '';
+  const match = note.match(NOTE_DATE_PATTERN);
+  if (!match) return null;
+  const timestamp = new Date(`${match[1]}T00:00:00`).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+};
+
 export function AuthFilesPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -118,15 +75,9 @@ export function AuthFilesPage() {
   const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
   const navigate = useNavigate();
 
-  const [filter, setFilter] = useState<'all' | string>('all');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(9);
-  const [pageSizeInput, setPageSizeInput] = useState('9');
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<AuthFileItem | null>(null);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
-  const [sortMode, setSortMode] = useState<AuthFilesSortMode>('default');
   const [batchActionBarVisible, setBatchActionBarVisible] = useState(false);
   const [boundKeyLabelsByIdentity, setBoundKeyLabelsByIdentity] = useState<
     Record<string, string[]>
@@ -209,80 +160,6 @@ export function AuthFilesPage() {
   });
 
   const disableControls = connectionStatus !== 'connected';
-  useEffect(() => {
-    const persisted = readAuthFilesUiState();
-    if (!persisted) return;
-
-    if (typeof persisted.filter === 'string' && persisted.filter.trim()) {
-      setFilter(persisted.filter);
-    }
-    if (typeof persisted.search === 'string') {
-      setSearch(persisted.search);
-    }
-    if (typeof persisted.page === 'number' && Number.isFinite(persisted.page)) {
-      setPage(Math.max(1, Math.round(persisted.page)));
-    }
-    if (typeof persisted.pageSize === 'number' && Number.isFinite(persisted.pageSize)) {
-      setPageSize(clampCardPageSize(persisted.pageSize));
-    }
-    if (isAuthFilesSortMode(persisted.sortMode)) {
-      setSortMode(persisted.sortMode);
-    }
-  }, []);
-
-  useEffect(() => {
-    writeAuthFilesUiState({ filter, search, page, pageSize, sortMode });
-  }, [filter, search, page, pageSize, sortMode]);
-
-  useEffect(() => {
-    setPageSizeInput(String(pageSize));
-  }, [pageSize]);
-
-  const commitPageSizeInput = (rawValue: string) => {
-    const trimmed = rawValue.trim();
-    if (!trimmed) {
-      setPageSizeInput(String(pageSize));
-      return;
-    }
-
-    const value = Number(trimmed);
-    if (!Number.isFinite(value)) {
-      setPageSizeInput(String(pageSize));
-      return;
-    }
-
-    const next = clampCardPageSize(value);
-    setPageSize(next);
-    setPageSizeInput(String(next));
-    setPage(1);
-  };
-
-  const handlePageSizeChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const rawValue = event.currentTarget.value;
-    setPageSizeInput(rawValue);
-
-    const trimmed = rawValue.trim();
-    if (!trimmed) return;
-
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return;
-
-    const rounded = Math.round(parsed);
-    if (rounded < MIN_CARD_PAGE_SIZE || rounded > MAX_CARD_PAGE_SIZE) return;
-
-    setPageSize(rounded);
-    setPage(1);
-  };
-
-  const handleSortModeChange = useCallback(
-    (value: string) => {
-      if (!isAuthFilesSortMode(value) || value === sortMode) return;
-      setSortMode(value);
-      setPage(1);
-      void loadFiles().catch(() => {});
-    },
-    [loadFiles, sortMode]
-  );
 
   const loadBoundKeyLabels = useCallback(async () => {
     try {
@@ -391,7 +268,10 @@ export function AuthFilesPage() {
     void loadKeyStats().catch(() => {});
     loadExcluded();
     loadModelAlias();
-    void loadBoundKeyLabels();
+    const boundLabelsFrame = requestAnimationFrame(() => {
+      void loadBoundKeyLabels();
+    });
+    return () => cancelAnimationFrame(boundLabelsFrame);
   }, [isCurrentLayer, loadFiles, loadKeyStats, loadExcluded, loadModelAlias, loadBoundKeyLabels]);
 
   useInterval(
@@ -414,76 +294,57 @@ export function AuthFilesPage() {
     });
   }, [isCurrentLayer, loading, location.search, scrollToAvailableModelsAnchor]);
 
-  const existingTypes = useMemo(() => {
-    const types = new Set<string>(['all']);
+  const groupedAuthFiles = useMemo(() => {
+    const groups = new Map<string, AuthFileItem[]>();
     files.forEach((file) => {
-      if (file.type) {
-        types.add(file.type);
-      }
+      const costCenter = resolveCostCenter(file);
+      const list = groups.get(costCenter) ?? [];
+      list.push(file);
+      groups.set(costCenter, list);
     });
-    return Array.from(types);
-  }, [files]);
 
-  const sortOptions = useMemo(
-    () => [
-      { value: 'default', label: t('auth_files.sort_default') },
-      { value: 'az', label: t('auth_files.sort_az') },
-      { value: 'priority', label: t('auth_files.sort_priority') },
-    ],
-    [t]
+    return Array.from(groups.entries())
+      .map(([costCenter, groupFiles]) => {
+        const sortedFiles = [...groupFiles].sort((a, b) => {
+          const leftDate = resolveNoteDateTime(a);
+          const rightDate = resolveNoteDateTime(b);
+          if (leftDate !== null && rightDate !== null && leftDate !== rightDate) {
+            return leftDate - rightDate;
+          }
+          if (leftDate !== null && rightDate === null) return -1;
+          if (leftDate === null && rightDate !== null) return 1;
+          return a.name.localeCompare(b.name);
+        });
+        const validDates = sortedFiles
+          .map(resolveNoteDateTime)
+          .filter((value): value is number => value !== null);
+        const firstDate = validDates.length > 0 ? Math.min(...validDates) : null;
+        return {
+          costCenter,
+          label: costCenter || t('auth_files.cost_center_ungrouped'),
+          firstDate,
+          files: sortedFiles,
+        };
+      })
+      .sort((a, b) => {
+        if (!a.costCenter && b.costCenter) return 1;
+        if (a.costCenter && !b.costCenter) return -1;
+        if (a.firstDate !== null && b.firstDate !== null && a.firstDate !== b.firstDate) {
+          return a.firstDate - b.firstDate;
+        }
+        if (a.firstDate !== null && b.firstDate === null) return -1;
+        if (a.firstDate === null && b.firstDate !== null) return 1;
+        return a.label.localeCompare(b.label);
+      });
+  }, [files, t]);
+
+  const visibleItems = useMemo(
+    () => groupedAuthFiles.flatMap((group) => group.files),
+    [groupedAuthFiles]
   );
-
-  const typeCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: files.length };
-    files.forEach((file) => {
-      if (!file.type) return;
-      counts[file.type] = (counts[file.type] || 0) + 1;
-    });
-    return counts;
-  }, [files]);
-
-  const filtered = useMemo(() => {
-    return files.filter((item) => {
-      const matchType = filter === 'all' || item.type === filter;
-      const term = search.trim().toLowerCase();
-      const matchSearch =
-        !term ||
-        item.name.toLowerCase().includes(term) ||
-        (item.type || '').toString().toLowerCase().includes(term) ||
-        (item.provider || '').toString().toLowerCase().includes(term);
-      return matchType && matchSearch;
-    });
-  }, [files, filter, search]);
-
-  const sorted = useMemo(() => {
-    const copy = [...filtered];
-    if (sortMode === 'default') {
-      copy.sort((a, b) => {
-        const providerA = normalizeProviderKey(String(a.provider ?? a.type ?? 'unknown'));
-        const providerB = normalizeProviderKey(String(b.provider ?? b.type ?? 'unknown'));
-        const providerCompare = providerA.localeCompare(providerB);
-        if (providerCompare !== 0) return providerCompare;
-        return a.name.localeCompare(b.name);
-      });
-    } else if (sortMode === 'az') {
-      copy.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sortMode === 'priority') {
-      copy.sort((a, b) => {
-        const pa = parsePriorityValue(a.priority ?? a['priority']) ?? 0;
-        const pb = parsePriorityValue(b.priority ?? b['priority']) ?? 0;
-        return pb - pa; // 高优先级排前面
-      });
-    }
-    return copy;
-  }, [filtered, sortMode]);
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * pageSize;
-  const pageItems = sorted.slice(start, start + pageSize);
-  const selectablePageItems = useMemo(
-    () => pageItems.filter((file) => !isRuntimeOnlyAuthFile(file)),
-    [pageItems]
+  const selectableVisibleItems = useMemo(
+    () => visibleItems.filter((file) => !isRuntimeOnlyAuthFile(file)),
+    [visibleItems]
   );
   const selectedNames = useMemo(() => Array.from(selectedFiles), [selectedFiles]);
   const boundKeyLabelsByFileName = useMemo(() => {
@@ -519,7 +380,7 @@ export function AuthFilesPage() {
 
   const openExcludedEditor = useCallback(
     (provider?: string) => {
-      const providerValue = (provider || (filter !== 'all' ? String(filter) : '')).trim();
+      const providerValue = (provider || '').trim();
       const params = new URLSearchParams();
       if (providerValue) {
         params.set('provider', providerValue);
@@ -529,12 +390,12 @@ export function AuthFilesPage() {
         state: { fromAuthFiles: true },
       });
     },
-    [filter, navigate]
+    [navigate]
   );
 
   const openModelAliasEditor = useCallback(
     (provider?: string) => {
-      const providerValue = (provider || (filter !== 'all' ? String(filter) : '')).trim();
+      const providerValue = (provider || '').trim();
       const params = new URLSearchParams();
       if (providerValue) {
         params.set('provider', providerValue);
@@ -544,7 +405,7 @@ export function AuthFilesPage() {
         state: { fromAuthFiles: true },
       });
     },
-    [filter, navigate]
+    [navigate]
   );
 
   useLayoutEffect(() => {
@@ -577,8 +438,10 @@ export function AuthFilesPage() {
   useEffect(() => {
     selectionCountRef.current = selectionCount;
     if (selectionCount > 0) {
-      setBatchActionBarVisible(true);
+      const frame = requestAnimationFrame(() => setBatchActionBarVisible(true));
+      return () => cancelAnimationFrame(frame);
     }
+    return undefined;
   }, [selectionCount]);
 
   useLayoutEffect(() => {
@@ -641,52 +504,12 @@ export function AuthFilesPage() {
     []
   );
 
-  const renderFilterTags = () => (
-    <div className={styles.filterTags}>
-      {existingTypes.map((type) => {
-        const isActive = filter === type;
-        const iconSrc = getFilterTagIcon(type, resolvedTheme);
-        const color =
-          type === 'all'
-            ? { bg: 'var(--bg-tertiary)', text: 'var(--text-primary)' }
-            : getTypeColor(type, resolvedTheme);
-        const activeTextColor = resolvedTheme === 'dark' ? '#111827' : '#fff';
-        return (
-          <button
-            key={type}
-            className={`${styles.filterTag} ${isActive ? styles.filterTagActive : ''}`}
-            style={{
-              backgroundColor: isActive ? color.text : color.bg,
-              color: isActive ? activeTextColor : color.text,
-              borderColor: color.text,
-            }}
-            onClick={() => {
-              setFilter(type);
-              setPage(1);
-            }}
-          >
-            <span className={styles.filterTagLabel}>
-              {iconSrc && <img src={iconSrc} alt="" className={styles.filterTagIcon} />}
-              <span>{getTypeLabel(t, type)}</span>
-            </span>
-            <span className={styles.filterTagCount}>{typeCounts[type] ?? 0}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const titleNode = (
     <div className={styles.titleWrapper}>
       <span>{t('auth_files.title_section')}</span>
       {files.length > 0 && <span className={styles.countBadge}>{files.length}</span>}
     </div>
   );
-
-  const deleteAllButtonLabel =
-    filter === 'all'
-      ? t('auth_files.delete_all_button')
-      : `${t('common.delete')} ${getTypeLabel(t, filter)}`;
 
   return (
     <div className={styles.container}>
@@ -715,14 +538,14 @@ export function AuthFilesPage() {
               size="sm"
               onClick={() =>
                 handleDeleteAll({
-                  filter,
-                  onResetFilterToAll: () => setFilter('all'),
+                  filter: 'all',
+                  onResetFilterToAll: () => {},
                 })
               }
               disabled={disableControls || loading || deletingAll}
               loading={deletingAll}
             >
-              {deleteAllButtonLabel}
+              {t('auth_files.delete_all_button')}
             </Button>
             <input
               ref={fileInputRef}
@@ -737,111 +560,46 @@ export function AuthFilesPage() {
       >
         {error && <div className={styles.errorBox}>{error}</div>}
 
-        <div className={styles.filterSection}>
-          {renderFilterTags()}
-
-          <div className={styles.filterControls}>
-            <div className={styles.filterItem}>
-              <label>{t('auth_files.search_label')}</label>
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={t('auth_files.search_placeholder')}
-              />
-            </div>
-            <div className={styles.filterItem}>
-              <label>{t('auth_files.page_size_label')}</label>
-              <input
-                className={styles.pageSizeSelect}
-                type="number"
-                min={MIN_CARD_PAGE_SIZE}
-                max={MAX_CARD_PAGE_SIZE}
-                step={1}
-                value={pageSizeInput}
-                onChange={handlePageSizeChange}
-                onBlur={(e) => commitPageSizeInput(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  }
-                }}
-              />
-            </div>
-            <div className={styles.filterItem}>
-              <label>{t('auth_files.sort_label')}</label>
-              <Select
-                className={styles.sortSelect}
-                value={sortMode}
-                options={sortOptions}
-                onChange={handleSortModeChange}
-                ariaLabel={t('auth_files.sort_label')}
-                fullWidth={false}
-              />
-            </div>
-          </div>
-        </div>
-
         {loading ? (
           <div className={styles.hint}>{t('common.loading')}</div>
-        ) : pageItems.length === 0 ? (
+        ) : visibleItems.length === 0 ? (
           <EmptyState
             title={t('auth_files.search_empty_title')}
             description={t('auth_files.search_empty_desc')}
           />
         ) : (
-          <div className={styles.fileGrid}>
-            {pageItems.map((file) => (
-              <AuthFileCard
-                key={file.name}
-                file={file}
-                boundKeyLabels={boundKeyLabelsByFileName.get(file.name) ?? []}
-                selected={selectedFiles.has(file.name)}
-                resolvedTheme={resolvedTheme}
-                disableControls={disableControls}
-                deleting={deleting}
-                statusUpdating={statusUpdating}
-                keyStats={keyStats}
-                statusBarCache={statusBarCache}
-                onShowModels={showModels}
-                onShowDetails={showDetails}
-                onDownload={handleDownload}
-                onOpenPrefixProxyEditor={openPrefixProxyEditor}
-                onDelete={handleDelete}
-                onToggleStatus={handleStatusToggle}
-                onToggleSelect={toggleSelect}
-              />
+          <div className={styles.costCenterGroups}>
+            {groupedAuthFiles.map((group) => (
+              <section key={group.costCenter || '__ungrouped__'} className={styles.costCenterGroup}>
+                <div className={styles.costCenterHeader}>
+                  <span>{group.label}</span>
+                  <small>{t('auth_files.cost_center_count', { count: group.files.length })}</small>
+                </div>
+                <div className={styles.fileGrid}>
+                  {group.files.map((file) => (
+                    <AuthFileCard
+                      key={file.name}
+                      file={file}
+                      boundKeyLabels={boundKeyLabelsByFileName.get(file.name) ?? []}
+                      selected={selectedFiles.has(file.name)}
+                      resolvedTheme={resolvedTheme}
+                      disableControls={disableControls}
+                      deleting={deleting}
+                      statusUpdating={statusUpdating}
+                      keyStats={keyStats}
+                      statusBarCache={statusBarCache}
+                      onShowModels={showModels}
+                      onShowDetails={showDetails}
+                      onDownload={handleDownload}
+                      onOpenPrefixProxyEditor={openPrefixProxyEditor}
+                      onDelete={handleDelete}
+                      onToggleStatus={handleStatusToggle}
+                      onToggleSelect={toggleSelect}
+                    />
+                  ))}
+                </div>
+              </section>
             ))}
-          </div>
-        )}
-
-        {!loading && sorted.length > pageSize && (
-          <div className={styles.pagination}>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setPage(Math.max(1, currentPage - 1))}
-              disabled={currentPage <= 1}
-            >
-              {t('auth_files.pagination_prev')}
-            </Button>
-            <div className={styles.pageInfo}>
-              {t('auth_files.pagination_info', {
-                current: currentPage,
-                total: totalPages,
-                count: sorted.length,
-              })}
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
-              disabled={currentPage >= totalPages}
-            >
-              {t('auth_files.pagination_next')}
-            </Button>
           </div>
         )}
       </Card>
@@ -916,8 +674,8 @@ export function AuthFilesPage() {
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => selectAllVisible(pageItems)}
-                    disabled={selectablePageItems.length === 0}
+                    onClick={() => selectAllVisible(visibleItems)}
+                    disabled={selectableVisibleItems.length === 0}
                   >
                     {t('auth_files.batch_select_all')}
                   </Button>

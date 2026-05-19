@@ -116,6 +116,12 @@ export function AuthFileCard(props: AuthFileCardProps) {
 
   const priorityValue = parsePriorityValue(file.priority ?? file['priority']);
   const noteValue = typeof file.note === 'string' ? file.note.trim() : '';
+  const costCenterValue =
+    typeof file.costCenter === 'string'
+      ? file.costCenter.trim()
+      : typeof file['cost_center'] === 'string'
+        ? file['cost_center'].trim()
+        : '';
   const visibleBoundKeyLabels = boundKeyLabels.slice(0, MAX_BOUND_KEY_TAGS);
   const hiddenBoundKeyCount = Math.max(boundKeyLabels.length - visibleBoundKeyLabels.length, 0);
   const hiddenBoundKeyLabels = hiddenBoundKeyCount
@@ -163,6 +169,11 @@ export function AuthFileCard(props: AuthFileCardProps) {
               <span className={styles.priorityBadge}>
                 {t('auth_files.priority_display')}:{' '}
                 <span className={styles.priorityValue}>{priorityValue}</span>
+              </span>
+            )}
+            {costCenterValue && (
+              <span>
+                {t('auth_files.cost_center_display')}: {costCenterValue}
               </span>
             )}
           </div>
