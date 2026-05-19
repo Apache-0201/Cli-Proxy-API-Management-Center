@@ -210,11 +210,11 @@
 .costCenterGroups {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
 }
 
 .costCenterGroup {
-  padding-bottom: 28px;
+  padding-bottom: 24px;
   border-bottom: 1px dashed var(--border-color);
 
   &:last-child {
@@ -224,22 +224,26 @@
 }
 
 .costCenterHeader {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 7px 16px;
-  border: 1px solid color-mix(in srgb, var(--primary-color) 22%, var(--border-color));
-  border-radius: $radius-full;
-  background: color-mix(in srgb, var(--primary-color) 7%, var(--bg-primary));
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 14px;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-color);
+  }
 
   small {
     color: var(--text-tertiary);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 }
