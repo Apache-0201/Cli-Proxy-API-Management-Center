@@ -999,6 +999,8 @@
   bottom: calc(100% + 8px);
   left: 0;
   z-index: $z-dropdown;
+  width: max-content;
+  min-width: 168px;
   max-width: min(280px, calc(100vw - 48px));
   padding: 8px 10px;
   border-radius: 6px;
@@ -1009,8 +1011,9 @@
   font-size: 12px;
   line-height: 1.45;
   font-weight: 500;
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  text-align: left;
+  word-break: normal;
+  overflow-wrap: break-word;
   white-space: normal;
   opacity: 0;
   visibility: hidden;
