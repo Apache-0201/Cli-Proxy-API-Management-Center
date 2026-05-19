@@ -947,7 +947,10 @@ export function UserMonitorPage() {
     return formatCacheHitRate(cached, input);
   }, [chartPoints]);
 
-  const keyShareParams = useMemo(() => toMonitorWindowParams(getYearWindow()), []);
+  const keyShareParams = useMemo(
+    () => toMonitorWindowParams(getRangeWindow(chartRange)),
+    [chartRange]
+  );
 
   const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(
     () => ({
