@@ -6,7 +6,7 @@ import { animate } from 'motion/mini';
 import type { AnimationPlaybackControlsWithThen } from 'motion-dom';
 import { useInterval } from '@/hooks/useInterval';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { buildApiKeyConfigMap, getRoutingBindingConfig } from '@/hooks/useVisualConfig';
+import { getRoutingBindingConfig } from '@/hooks/useVisualConfig';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +27,7 @@ import { useAuthFilesPrefixProxyEditor } from '@/features/authFiles/hooks/useAut
 import { useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
 import { useAuthFilesStatusBarCache } from '@/features/authFiles/hooks/useAuthFilesStatusBarCache';
 import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
-import { configFileApi } from '@/services/api';
+import { apiKeysApi, configFileApi } from '@/services/api';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
 import { maskApiKey } from '@/utils/format';
@@ -163,8 +163,10 @@ export function AuthFilesPage() {
 
   const loadBoundKeyLabels = useCallback(async () => {
     try {
-      const configYaml = await configFileApi.fetchConfigYaml();
-      const apiKeyConfigMap = configYaml ? buildApiKeyConfigMap(configYaml) : {};
+      const [configYaml, apiKeyRecords] = await Promise.all([
+        configFileApi.fetchConfigYaml(),
+        apiKeysApi.listRecords().catch(() => []),
+      ]);
       const routingBindingConfig = configYaml
         ? getRoutingBindingConfig(configYaml)
         : { routingStrategy: 'round-robin', defaultModelAccount: '' };
@@ -174,11 +176,12 @@ export function AuthFilesPage() {
           : '';
       const next: Record<string, string[]> = {};
 
-      Object.entries(apiKeyConfigMap).forEach(([clientKey, config]) => {
-        const authIdentity = config.authIdentity?.trim() || defaultBindingIdentity;
+      apiKeyRecords.forEach((record) => {
+        const clientKey = record['api-key'];
+        const authIdentity = record.auth_identity?.trim() || defaultBindingIdentity;
         if (!authIdentity) return;
 
-        const label = resolveApiKeyDisplayLabel(config.name, clientKey);
+        const label = resolveApiKeyDisplayLabel(record.name ?? '', clientKey);
         if (!label) return;
 
         const current = next[authIdentity] ?? [];

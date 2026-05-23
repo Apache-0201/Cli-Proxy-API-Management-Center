@@ -489,6 +489,7 @@ export function UserMonitorPage() {
 
   const [inputKey, setInputKey] = useState('');
   const [boundKey, setBoundKey] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
+  const [currentKeyName, setCurrentKeyName] = useState('');
   const [portalError, setPortalError] = useState('');
   const [bindingLoading, setBindingLoading] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
@@ -515,7 +516,9 @@ export function UserMonitorPage() {
   const [logTotalPages, setLogTotalPages] = useState(0);
   const [logKpi, setLogKpi] = useState<MonitorKpiData>(EMPTY_KPI);
 
-  const currentKeyLabel = maskPortalKey(boundKey);
+  const currentKeyLabel = currentKeyName
+    ? `${currentKeyName} (${maskPortalKey(boundKey)})`
+    : maskPortalKey(boundKey);
 
   const resetData = useCallback(() => {
     setSummaryCards([]);
@@ -526,6 +529,7 @@ export function UserMonitorPage() {
     setLogKpi(EMPTY_KPI);
     setQuota(null);
     setQuotaUnavailable('');
+    setCurrentKeyName('');
   }, []);
 
   const clearInvalidBoundKey = useCallback(() => {
@@ -609,6 +613,31 @@ export function UserMonitorPage() {
 
     return () => window.clearInterval(refreshTimer);
   }, [boundKey]);
+
+  useEffect(() => {
+    if (!boundKey) {
+      setCurrentKeyName('');
+      return;
+    }
+
+    let cancelled = false;
+    publicMonitorApi
+      .getKeyTokenStats({
+        ...toMonitorWindowParams(getRangeWindow(DEFAULT_KEY_SHARE_RANGE)),
+        api_key: boundKey,
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setCurrentKeyName(payload.current_key?.api_key_name?.trim() || '');
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentKeyName('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, refreshSeed]);
 
   useEffect(() => {
     if (!themeMenuOpen) return;
