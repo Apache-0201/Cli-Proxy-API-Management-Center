@@ -32,6 +32,7 @@ const GENERATED_API_KEY_PREFIX = 'sk';
 type BulkApiKeyDraft = {
   lineNumber: number;
   name: string;
+  key?: string;
   authIdentity?: string;
 };
 
@@ -191,6 +192,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     const drafts: BulkApiKeyDraft[] = [];
     const errors: BulkApiKeyError[] = [];
     const lines = bulkInputValue.split(/\r?\n/);
+    const seenKeys = new Set(value.map((entry) => entry.key));
 
     lines.forEach((line, index) => {
       const lineNumber = index + 1;
@@ -198,24 +200,31 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       if (!trimmed) return;
 
       if (isAccountBind) {
-        const separatorIndex = trimmed.indexOf(',');
-        if (separatorIndex < 0) {
+        const parts = trimmed.split(',').map((part) => part.trim());
+        const [name, key, authIdentity] = parts;
+        if (parts.length !== 3 || !name || !key || !authIdentity) {
           errors.push({
             lineNumber,
             message: t('config_management.visual.api_keys.bulk_error_missing_auth_identity'),
           });
           return;
         }
-        const name = trimmed.slice(0, separatorIndex).trim();
-        const authIdentity = trimmed.slice(separatorIndex + 1).trim();
-        if (!name || !authIdentity) {
+        if (!isValidApiKeyCharset(key)) {
           errors.push({
             lineNumber,
-            message: t('config_management.visual.api_keys.bulk_error_missing_auth_identity'),
+            message: t('config_management.visual.api_keys.bulk_error_invalid_key'),
           });
           return;
         }
-        drafts.push({ lineNumber, name, authIdentity });
+        if (seenKeys.has(key)) {
+          errors.push({
+            lineNumber,
+            message: t('config_management.visual.api_keys.bulk_error_duplicate_key'),
+          });
+          return;
+        }
+        seenKeys.add(key);
+        drafts.push({ lineNumber, name, key, authIdentity });
         return;
       }
 
@@ -230,7 +239,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     });
 
     return { drafts, errors };
-  }, [bulkInputValue, isAccountBind, t]);
+  }, [bulkInputValue, isAccountBind, t, value]);
 
   const bulkImportDisabled =
     disabled ||
@@ -349,7 +358,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     const existingKeys = new Set(value.map((entry) => entry.key));
     const nextEntries = bulkParseResult.drafts.map<ProxyApiKeyEntry>((draft) => ({
       id: makeClientId(),
-      key: generateUniqueApiKey(existingKeys),
+      key: draft.key ?? generateUniqueApiKey(existingKeys),
       name: draft.name,
       ...(draft.authIdentity ? { authIdentity: draft.authIdentity } : {}),
     }));
@@ -633,7 +642,16 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       <Modal
         open={bulkModalOpen}
         onClose={closeBulkModal}
-        title={t('config_management.visual.api_keys.bulk_title')}
+        title={
+          <div className={styles.apiKeyBulkModalTitle}>
+            <div>{t('config_management.visual.api_keys.bulk_title')}</div>
+            {isAccountBind && (
+              <div className={styles.apiKeyBulkTitleHint}>
+                {t('config_management.visual.api_keys.bulk_input_label_account_bind')}
+              </div>
+            )}
+          </div>
+        }
         footer={
           <>
             <Button variant="secondary" onClick={closeBulkModal} disabled={disabled}>
@@ -649,11 +667,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       >
         <div className="form-group">
           <label htmlFor={`${apiKeyInputId}-bulk`}>
-            {t(
-              isAccountBind
-                ? 'config_management.visual.api_keys.bulk_input_label_account_bind'
-                : 'config_management.visual.api_keys.bulk_input_label'
-            )}
+            {t('config_management.visual.api_keys.bulk_input_label')}
           </label>
           <textarea
             id={`${apiKeyInputId}-bulk`}
