@@ -27,6 +27,18 @@ import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 
 const UNBOUND_AUTH_FILTER_VALUE = '__unbound_auth__';
+const GENERATED_API_KEY_PREFIX = 'sk';
+
+type BulkApiKeyDraft = {
+  lineNumber: number;
+  name: string;
+  authIdentity?: string;
+};
+
+type BulkApiKeyError = {
+  lineNumber: number;
+  message: string;
+};
 
 function readPersistedApiKeyAuthFilters(storageKey: string): string[] {
   if (typeof window === 'undefined') return [];
@@ -46,6 +58,22 @@ function getValidationMessage(
 ) {
   if (!errorCode) return undefined;
   return t(`config_management.visual.validation.${errorCode}`);
+}
+
+function generateSecureApiKey(prefix = GENERATED_API_KEY_PREFIX): string {
+  const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const array = new Uint8Array(17);
+  crypto.getRandomValues(array);
+  return `${prefix}-${Array.from(array, (b) => charset[b % charset.length]).join('')}`;
+}
+
+function generateUniqueApiKey(existing: Set<string>): string {
+  let key = generateSecureApiKey();
+  while (existing.has(key)) {
+    key = generateSecureApiKey();
+  }
+  existing.add(key);
+  return key;
 }
 
 export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
@@ -82,6 +110,8 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   const [nameInputValue, setNameInputValue] = useState('');
   const [bindingValue, setBindingValue] = useState('');
   const [formError, setFormError] = useState('');
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkInputValue, setBulkInputValue] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [persistAuthFilter, setPersistAuthFilter] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -157,12 +187,55 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     return option?.label ?? authIdentity;
   }, [authBindingOptions, t]);
 
-  function generateSecureApiKey(): string {
-    const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    const array = new Uint8Array(17);
-    crypto.getRandomValues(array);
-    return `${keyInputValue || 'sk'}-${Array.from(array, (b) => charset[b % charset.length]).join('')}`;
-  }
+  const bulkParseResult = useMemo(() => {
+    const drafts: BulkApiKeyDraft[] = [];
+    const errors: BulkApiKeyError[] = [];
+    const lines = bulkInputValue.split(/\r?\n/);
+
+    lines.forEach((line, index) => {
+      const lineNumber = index + 1;
+      const trimmed = line.trim();
+      if (!trimmed) return;
+
+      if (isAccountBind) {
+        const separatorIndex = trimmed.indexOf(',');
+        if (separatorIndex < 0) {
+          errors.push({
+            lineNumber,
+            message: t('config_management.visual.api_keys.bulk_error_missing_auth_identity'),
+          });
+          return;
+        }
+        const name = trimmed.slice(0, separatorIndex).trim();
+        const authIdentity = trimmed.slice(separatorIndex + 1).trim();
+        if (!name || !authIdentity) {
+          errors.push({
+            lineNumber,
+            message: t('config_management.visual.api_keys.bulk_error_missing_auth_identity'),
+          });
+          return;
+        }
+        drafts.push({ lineNumber, name, authIdentity });
+        return;
+      }
+
+      if (trimmed.includes(',')) {
+        errors.push({
+          lineNumber,
+          message: t('config_management.visual.api_keys.bulk_error_name_only'),
+        });
+        return;
+      }
+      drafts.push({ lineNumber, name: trimmed });
+    });
+
+    return { drafts, errors };
+  }, [bulkInputValue, isAccountBind, t]);
+
+  const bulkImportDisabled =
+    disabled ||
+    bulkParseResult.drafts.length === 0 ||
+    bulkParseResult.errors.length > 0;
 
   const openAddModal = () => {
     setEditingEntryId(null);
@@ -190,6 +263,16 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setBindingValue('');
     setEditingEntryId(null);
     setFormError('');
+  };
+
+  const openBulkModal = () => {
+    setBulkInputValue('');
+    setBulkModalOpen(true);
+  };
+
+  const closeBulkModal = () => {
+    setBulkModalOpen(false);
+    setBulkInputValue('');
   };
 
   const handleDelete = (entryId: string) => {
@@ -257,8 +340,21 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   };
 
   const handleGenerate = () => {
-    setKeyInputValue(generateSecureApiKey());
+    setKeyInputValue(generateSecureApiKey(keyInputValue || GENERATED_API_KEY_PREFIX));
     setFormError('');
+  };
+
+  const handleBulkImport = async () => {
+    if (bulkImportDisabled) return;
+    const existingKeys = new Set(value.map((entry) => entry.key));
+    const nextEntries = bulkParseResult.drafts.map<ProxyApiKeyEntry>((draft) => ({
+      id: makeClientId(),
+      key: generateUniqueApiKey(existingKeys),
+      name: draft.name,
+      ...(draft.authIdentity ? { authIdentity: draft.authIdentity } : {}),
+    }));
+    await onChange([...value, ...nextEntries]);
+    closeBulkModal();
   };
 
   const selectOptions = useMemo(() => {
@@ -373,9 +469,14 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
         ) : (
           <span />
         )}
-        <Button size="sm" onClick={openAddModal} disabled={disabled}>
-          {t('config_management.visual.api_keys.add')}
-        </Button>
+        <div className={styles.apiKeyToolbarActions}>
+          <Button size="sm" variant="secondary" onClick={openBulkModal} disabled={disabled}>
+            {t('config_management.visual.api_keys.bulk_add')}
+          </Button>
+          <Button size="sm" onClick={openAddModal} disabled={disabled}>
+            {t('config_management.visual.api_keys.add')}
+          </Button>
+        </div>
       </div>
 
       {value.length === 0 ? (
@@ -526,6 +627,73 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
               disabled={disabled}
               onChange={(v) => setBindingValue(v)}
             />
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={bulkModalOpen}
+        onClose={closeBulkModal}
+        title={t('config_management.visual.api_keys.bulk_title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeBulkModal} disabled={disabled}>
+              {t('config_management.visual.common.cancel')}
+            </Button>
+            <Button onClick={handleBulkImport} disabled={bulkImportDisabled}>
+              {t('config_management.visual.api_keys.bulk_confirm', {
+                count: bulkParseResult.drafts.length,
+              })}
+            </Button>
+          </>
+        }
+      >
+        <div className="form-group">
+          <label htmlFor={`${apiKeyInputId}-bulk`}>
+            {t('config_management.visual.api_keys.bulk_input_label')}
+          </label>
+          <textarea
+            id={`${apiKeyInputId}-bulk`}
+            className={`input ${styles.apiKeyBulkTextarea}`}
+            placeholder={t(
+              isAccountBind
+                ? 'config_management.visual.api_keys.bulk_placeholder_account_bind'
+                : 'config_management.visual.api_keys.bulk_placeholder_name_only'
+            )}
+            value={bulkInputValue}
+            onChange={(event) => setBulkInputValue(event.target.value)}
+            disabled={disabled}
+          />
+          <div className="hint">
+            {t(
+              isAccountBind
+                ? 'config_management.visual.api_keys.bulk_hint_account_bind'
+                : 'config_management.visual.api_keys.bulk_hint_name_only'
+            )}
+          </div>
+        </div>
+        <div className={styles.apiKeyBulkSummary}>
+          {t('config_management.visual.api_keys.bulk_summary', {
+            count: bulkParseResult.drafts.length,
+            errors: bulkParseResult.errors.length,
+          })}
+        </div>
+        {bulkParseResult.errors.length > 0 && (
+          <div className={styles.apiKeyBulkErrors}>
+            {bulkParseResult.errors.slice(0, 8).map((error) => (
+              <div key={`${error.lineNumber}-${error.message}`}>
+                {t('config_management.visual.api_keys.bulk_error_line', {
+                  line: error.lineNumber,
+                  message: error.message,
+                })}
+              </div>
+            ))}
+            {bulkParseResult.errors.length > 8 && (
+              <div>
+                {t('config_management.visual.api_keys.bulk_error_more', {
+                  count: bulkParseResult.errors.length - 8,
+                })}
+              </div>
+            )}
           </div>
         )}
       </Modal>
