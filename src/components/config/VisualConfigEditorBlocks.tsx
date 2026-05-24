@@ -649,7 +649,11 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       >
         <div className="form-group">
           <label htmlFor={`${apiKeyInputId}-bulk`}>
-            {t('config_management.visual.api_keys.bulk_input_label')}
+            {t(
+              isAccountBind
+                ? 'config_management.visual.api_keys.bulk_input_label_account_bind'
+                : 'config_management.visual.api_keys.bulk_input_label'
+            )}
           </label>
           <textarea
             id={`${apiKeyInputId}-bulk`}
@@ -663,13 +667,11 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
             onChange={(event) => setBulkInputValue(event.target.value)}
             disabled={disabled}
           />
-          <div className="hint">
-            {t(
-              isAccountBind
-                ? 'config_management.visual.api_keys.bulk_hint_account_bind'
-                : 'config_management.visual.api_keys.bulk_hint_name_only'
-            )}
-          </div>
+          {!isAccountBind && (
+            <div className="hint">
+              {t('config_management.visual.api_keys.bulk_hint_name_only')}
+            </div>
+          )}
         </div>
         <div className={styles.apiKeyBulkSummary}>
           {t('config_management.visual.api_keys.bulk_summary', {
