@@ -2,19 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { ApiKeysCardEditor } from '@/components/config/VisualConfigEditorBlocks';
-import {
-  buildAuthBindingOptions,
-  useVisualConfig,
-} from '@/hooks/useVisualConfig';
+import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
+import { buildAuthBindingOptions, useVisualConfig } from '@/hooks/useVisualConfig';
 import { apiKeysApi, authFilesApi, configFileApi } from '@/services/api';
-import { useAuthStore, useNotificationStore } from '@/stores';
+import { useAuthStore, useNotificationStore, useQuotaStore } from '@/stores';
 import type { ApiKeyRecord } from '@/services/api';
-import type { AuthFileItem } from '@/types/authFile';
+import type { AuthFileItem, CodexQuotaState, CodexQuotaWindow } from '@/types';
 import type { AuthBindingOption, ProxyApiKeyEntry } from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';
 import styles from './ApiKeysPage.module.scss';
-
-const API_KEY_FILTER_STORAGE_KEY = 'api-keys:auth-binding-filter';
 
 const CONFIG_SAVE_ERROR_TRANSLATIONS: Record<string, string> = {
   config_conflict: 'notification.config_conflict',
@@ -27,18 +23,62 @@ function toApiKeyEntries(records: ApiKeyRecord[]): ProxyApiKeyEntry[] {
     key: record['api-key'],
     name: record.name ?? '',
     ...(record.auth_identity ? { authIdentity: record.auth_identity } : {}),
+    ...(record.tags?.length ? { tags: record.tags } : {}),
   }));
+}
+
+function extractAuthFileIdentity(file: AuthFileItem): string {
+  const identity = file.authIdentity ?? file['auth_identity'] ?? file['auth-identity'];
+  return typeof identity === 'string' ? identity.trim() : '';
+}
+
+function resolveQuotaWindowPeriod(
+  window: CodexQuotaWindow
+): NonNullable<AuthBindingOption['quotaWindows']>[number]['period'] {
+  const labelKey = window.labelKey ?? '';
+  const id = window.id.toLowerCase();
+  if (id.includes('weekly') || labelKey.includes('secondary_window')) {
+    return 'weekly';
+  }
+  if (id.includes('five-hour') || labelKey.includes('primary_window')) {
+    return 'five-hour';
+  }
+  return 'unknown';
+}
+
+function toAuthBindingQuotaWindows(
+  quota?: CodexQuotaState
+): NonNullable<AuthBindingOption['quotaWindows']> {
+  if (quota?.status !== 'success') return [];
+
+  return quota.windows
+    .filter((window) => window.id === 'five-hour' || window.id === 'weekly')
+    .map((window) => {
+      const period = resolveQuotaWindowPeriod(window);
+      const usedPercent = window.usedPercent;
+      const remainingPercent =
+        usedPercent === null ? null : Math.round(Math.max(0, Math.min(100, 100 - usedPercent)));
+      const resetLabel = window.resetLabel && window.resetLabel !== '-' ? window.resetLabel : '';
+      if (remainingPercent === null && !resetLabel) return null;
+
+      return {
+        id: window.id,
+        period,
+        remainingPercent,
+        ...(resetLabel ? { resetLabel } : {}),
+      };
+    })
+    .filter((window): window is NonNullable<AuthBindingOption['quotaWindows']>[number] =>
+      Boolean(window)
+    );
 }
 
 export function ApiKeysPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const {
-    visualValues,
-    loadVisualValuesFromYaml,
-    setVisualValues,
-  } = useVisualConfig();
+  const codexQuota = useQuotaStore((state) => state.codexQuota);
+  const { visualValues, loadVisualValuesFromYaml, setVisualValues } = useVisualConfig();
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
   const [apiKeyRecords, setApiKeyRecords] = useState<ApiKeyRecord[]>([]);
@@ -48,10 +88,18 @@ export function ApiKeysPage() {
 
   const disableControls = connectionStatus !== 'connected' || loading || saving;
   const isAccountBind = visualValues.routingStrategy === 'account-bind';
-  const authBindingOptions = useMemo<AuthBindingOption[]>(
-    () => buildAuthBindingOptions(authFiles),
-    [authFiles]
-  );
+  const authBindingOptions = useMemo<AuthBindingOption[]>(() => {
+    const fileByIdentity = new Map(
+      authFiles
+        .map((file) => [extractAuthFileIdentity(file), file] as const)
+        .filter(([identity]) => identity)
+    );
+    return buildAuthBindingOptions(authFiles).map((option) => {
+      const authFile = fileByIdentity.get(option.authIdentity ?? option.value);
+      const quotaWindows = authFile ? toAuthBindingQuotaWindows(codexQuota[authFile.name]) : [];
+      return quotaWindows.length > 0 ? { ...option, quotaWindows } : option;
+    });
+  }, [authFiles, codexQuota]);
 
   const getConfigSaveErrorMessage = useCallback(
     (err: unknown): string => {
@@ -91,6 +139,11 @@ export function ApiKeysPage() {
     loadPageData();
   }, [loadPageData]);
 
+  useEffect(() => {
+    if (loading || connectionStatus !== 'connected' || authFiles.length === 0) return;
+    void refreshAuthFilesQuota(authFiles, t);
+  }, [authFiles, connectionStatus, loading, t]);
+
   const handleApiKeyEntriesChange = async (apiKeyEntries: ProxyApiKeyEntry[]) => {
     setVisualValues({ apiKeyEntries });
     setSaving(true);
@@ -98,15 +151,16 @@ export function ApiKeysPage() {
       const existingRecordsByKey = new Map(
         apiKeyRecords.map((record) => [record['api-key'], record])
       );
-      const records = apiKeyEntries.map<ApiKeyRecord>(({ key, name, authIdentity }) => {
+      const records = apiKeyEntries.map<ApiKeyRecord>(({ key, name, authIdentity, tags }) => {
         const existing = existingRecordsByKey.get(key);
+        const normalizedTags = (tags ?? existing?.tags ?? [])
+          .map((tag) => tag.trim())
+          .filter(Boolean);
         return {
           'api-key': key,
           ...(name.trim() ? { name: name.trim() } : {}),
-          ...(isAccountBind && authIdentity?.trim()
-            ? { auth_identity: authIdentity.trim() }
-            : {}),
-          ...(existing?.tags ? { tags: existing.tags } : {}),
+          ...(isAccountBind && authIdentity?.trim() ? { auth_identity: authIdentity.trim() } : {}),
+          ...(normalizedTags.length ? { tags: normalizedTags } : {}),
         };
       });
       const savedRecords = await apiKeysApi.replaceRecords(records);
@@ -145,7 +199,6 @@ export function ApiKeysPage() {
             authBindingOptions={authBindingOptions}
             defaultModelAccount={visualValues.defaultModelAccount}
             enableAuthBindingFilter
-            authBindingFilterStorageKey={API_KEY_FILTER_STORAGE_KEY}
           />
         )}
       </Card>

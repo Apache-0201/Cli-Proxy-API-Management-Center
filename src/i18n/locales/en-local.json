@@ -230,10 +230,10 @@
         "error_auth_index_required": "A bound account is required for the account-bind strategy",
         "auth_index_label": "Bound Auth File",
         "auth_index_placeholder": "Select a bound auth file",
-        "binding_label": "Bound auth file",
+        "binding_label": "Bound credential",
         "binding_unbound": "No bound auth file",
         "filter_label": "Account binding credential filter",
-        "filter_all": "Account binding credential filter (multi-select)",
+        "filter_all": "Credential",
         "filter_selected": "{{count}} auth files selected",
         "filter_persist": "Save filter",
         "empty_filtered": "No API keys match the current filter"
