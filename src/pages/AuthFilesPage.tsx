@@ -41,6 +41,17 @@ const easeSmoothScroll = (progress: number) =>
 const BATCH_BAR_BASE_TRANSFORM = 'translateX(-50%)';
 const BATCH_BAR_HIDDEN_TRANSFORM = 'translateX(-50%) translateY(56px)';
 const NOTE_DATE_PATTERN = /\/\s*(\d{4}-\d{2}-\d{2})/;
+type AuthFilesConfigPanel = 'excluded' | 'pricing' | 'alias';
+
+const AUTH_FILES_CONFIG_TABS: Array<{
+  id: AuthFilesConfigPanel;
+  label: string;
+  description: string;
+}> = [
+  { id: 'excluded', label: 'OAuth 模型禁用', description: '按提供商维护 OAuth 禁用模型' },
+  { id: 'pricing', label: '模型价格', description: '维护监控成本计算价格' },
+  { id: 'alias', label: 'OAuth 模型别名', description: '维护 OAuth 模型映射关系' },
+];
 
 const resolveAuthIdentity = (file: AuthFileItem): string => {
   const identity = file['auth_identity'] ?? file.authIdentity;
@@ -79,6 +90,7 @@ export function AuthFilesPage() {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<AuthFileItem | null>(null);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
+  const [activeConfigPanel, setActiveConfigPanel] = useState<AuthFilesConfigPanel>('excluded');
   const [batchActionBarVisible, setBatchActionBarVisible] = useState(false);
   const [boundKeyLabelsByIdentity, setBoundKeyLabelsByIdentity] = useState<
     Record<string, string[]>
@@ -608,33 +620,55 @@ export function AuthFilesPage() {
         )}
       </Card>
 
-      <ModelPricingCard />
+      <section className={styles.configPanelSection} aria-label="认证文件配置">
+        <div className={styles.configPanelTabs}>
+          {AUTH_FILES_CONFIG_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`${styles.configPanelTab} ${
+                activeConfigPanel === tab.id ? styles.configPanelTabActive : ''
+              }`}
+              onClick={() => setActiveConfigPanel(tab.id)}
+            >
+              <span>{tab.label}</span>
+              <small>{tab.description}</small>
+            </button>
+          ))}
+        </div>
 
-      <OAuthExcludedCard
-        disableControls={disableControls}
-        excludedError={excludedError}
-        excluded={excluded}
-        onAdd={() => openExcludedEditor()}
-        onEdit={openExcludedEditor}
-        onDelete={deleteExcluded}
-      />
+        {activeConfigPanel === 'pricing' ? <ModelPricingCard /> : null}
 
-      <OAuthModelAliasCard
-        disableControls={disableControls}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        onAdd={() => openModelAliasEditor()}
-        onEditProvider={openModelAliasEditor}
-        onDeleteProvider={deleteModelAlias}
-        modelAliasError={modelAliasError}
-        modelAlias={modelAlias}
-        allProviderModels={allProviderModels}
-        onUpdate={handleMappingUpdate}
-        onDeleteLink={handleDeleteLink}
-        onToggleFork={handleToggleFork}
-        onRenameAlias={handleRenameAlias}
-        onDeleteAlias={handleDeleteAlias}
-      />
+        {activeConfigPanel === 'excluded' ? (
+          <OAuthExcludedCard
+            disableControls={disableControls}
+            excludedError={excludedError}
+            excluded={excluded}
+            onAdd={() => openExcludedEditor()}
+            onEdit={openExcludedEditor}
+            onDelete={deleteExcluded}
+          />
+        ) : null}
+
+        {activeConfigPanel === 'alias' ? (
+          <OAuthModelAliasCard
+            disableControls={disableControls}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            onAdd={() => openModelAliasEditor()}
+            onEditProvider={openModelAliasEditor}
+            onDeleteProvider={deleteModelAlias}
+            modelAliasError={modelAliasError}
+            modelAlias={modelAlias}
+            allProviderModels={allProviderModels}
+            onUpdate={handleMappingUpdate}
+            onDeleteLink={handleDeleteLink}
+            onToggleFork={handleToggleFork}
+            onRenameAlias={handleRenameAlias}
+            onDeleteAlias={handleDeleteAlias}
+          />
+        ) : null}
+      </section>
 
       <div ref={availableModelsRef}>
         <AvailableModelsCard sectionId="available-models" />

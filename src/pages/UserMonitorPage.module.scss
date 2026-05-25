@@ -298,38 +298,33 @@
   }
 }
 
-.ccSwitchActions {
+.ccSwitchImportButton {
+  min-width: 64px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: $radius-full;
-  background: var(--bg-tertiary);
+  justify-content: center;
+  height: 38px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, #f97316 62%, transparent);
+  border-radius: $radius-md;
+  background-color: #f97316;
+  box-shadow: none;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all $transition-fast;
 
-  button {
-    height: 30px;
-    border: 0;
-    border-radius: $radius-full;
-    padding: 0 10px;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color $transition-fast,
-      color $transition-fast,
-      transform $transition-fast;
+  &:hover {
+    border-color: #ea580c;
+    background-color: #ea580c;
+  }
 
-    &:hover {
-      background: var(--primary-color);
-      color: #fff;
-    }
-
-    &:active {
-      transform: scale(0.97);
-    }
+  &:active {
+    transform: scale(0.97);
   }
 }
 
@@ -620,9 +615,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 76px;
   min-width: 0;
-  overflow-y: auto;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.25;
@@ -632,6 +626,43 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.costTooltipHost {
+  position: relative;
+  overflow: visible;
+
+  &::after {
+    position: absolute;
+    right: 14px;
+    bottom: calc(100% + 10px);
+    z-index: 20;
+    display: block;
+    max-width: min(360px, calc(100vw - 48px));
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-primary);
+    box-shadow: 0 16px 42px rgb(15 23 42 / 16%);
+    color: var(--text-primary);
+    content: attr(data-tooltip);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    opacity: 0;
+    pointer-events: none;
+    text-align: left;
+    transform: translateY(4px);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease;
+    white-space: pre-line;
+  }
+
+  &:hover::after {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

@@ -147,27 +147,10 @@ const CHART_LEGEND_ORDER = new Map([
   ['输出', 3],
 ]);
 
-type CcSwitchClientType = 'claude' | 'codex' | 'gemini';
-
-const CC_SWITCH_CLIENTS: Array<{
-  type: CcSwitchClientType;
-  label: string;
-  app: string;
-  icon: string;
-  endpointPath: string;
-  model?: string;
-}> = [
-  { type: 'claude', label: 'Claude', app: 'claude', icon: 'claude', endpointPath: '' },
-  {
-    type: 'codex',
-    label: 'Codex',
-    app: 'codex',
-    icon: 'codex',
-    endpointPath: '/v1',
-    model: 'gpt-5.5',
-  },
-  { type: 'gemini', label: 'Gemini', app: 'gemini', icon: 'gemini', endpointPath: '' },
-];
+const CC_SWITCH_CODEX_PROVIDER = 'jobmd';
+const CC_SWITCH_CODEX_ENDPOINT_PATH = '/v1';
+const CC_SWITCH_CODEX_MODEL = 'gpt-5.4';
+const CC_SWITCH_CODEX_REASONING_EFFORT = 'high';
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -386,12 +369,57 @@ function resolvePortalBaseUrl(): string {
   return computeApiUrl(detectApiBaseFromLocation()).replace(/\/+$/, '');
 }
 
+function resolveCurrentOrigin(): string {
+  return window.location.origin.replace(/\/+$/, '') || resolvePortalBaseUrl();
+}
+
 function joinCcSwitchEndpoint(baseUrl: string, endpointPath: string): string {
   const normalizedPath = endpointPath.trim().replace(/\/+$/, '');
   if (!normalizedPath) return baseUrl;
   return baseUrl.toLowerCase().endsWith(normalizedPath.toLowerCase())
     ? baseUrl
     : `${baseUrl}${normalizedPath}`;
+}
+
+function encodeBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return window.btoa(binary);
+}
+
+function buildCcSwitchCodexConfig(endpoint: string): string {
+  return `model = "${CC_SWITCH_CODEX_MODEL}"
+model_reasoning_effort = "${CC_SWITCH_CODEX_REASONING_EFFORT}"
+model_provider = "${CC_SWITCH_CODEX_PROVIDER}"
+
+[model_providers.${CC_SWITCH_CODEX_PROVIDER}]
+base_url = "${endpoint}"
+name = "${CC_SWITCH_CODEX_PROVIDER}"
+requires_openai_auth = true
+wire_api = "responses"
+supports_websockets = true
+
+[features]
+multi_agent = true
+unified_exec = true
+`;
+}
+
+function buildCcSwitchCodexSettings(apiKey: string, endpoint: string): string {
+  return JSON.stringify(
+    {
+      auth: {
+        auth_mode: 'apikey',
+        OPENAI_API_KEY: apiKey.trim(),
+      },
+      config: buildCcSwitchCodexConfig(endpoint),
+    },
+    null,
+    2
+  );
 }
 
 function buildCcSwitchUsageScript(): string {
@@ -415,36 +443,26 @@ function buildCcSwitchUsageScript(): string {
 })`;
 }
 
-function buildCcSwitchImportUrl(input: {
-  apiKey: string;
-  clientType: CcSwitchClientType;
-  providerName: string;
-}): string {
-  const client =
-    CC_SWITCH_CLIENTS.find((item) => item.type === input.clientType) ?? CC_SWITCH_CLIENTS[0];
-  const baseUrl = resolvePortalBaseUrl();
+function buildCcSwitchImportUrl(input: { apiKey: string; providerName: string }): string {
+  const baseUrl = resolveCurrentOrigin();
+  const endpoint = joinCcSwitchEndpoint(baseUrl, CC_SWITCH_CODEX_ENDPOINT_PATH);
   const params = new URLSearchParams({
     resource: 'provider',
-    app: client.app,
+    app: 'codex',
     name: input.providerName,
     homepage: baseUrl,
-    endpoint: joinCcSwitchEndpoint(baseUrl, client.endpointPath),
+    endpoint,
     apiKey: input.apiKey.trim(),
-    icon: client.icon,
+    icon: 'codex',
+    model: CC_SWITCH_CODEX_MODEL,
     configFormat: 'json',
+    config: encodeBase64(buildCcSwitchCodexSettings(input.apiKey, endpoint)),
     enabled: 'true',
     usageEnabled: 'true',
     usageBaseUrl: baseUrl,
     usageScript: window.btoa(buildCcSwitchUsageScript()),
     usageAutoInterval: '30',
   });
-
-  if (client.model) {
-    params.set('model', client.model);
-  }
-  if (client.type === 'claude') {
-    params.set('apiKeyField', 'ANTHROPIC_API_KEY');
-  }
 
   return `ccswitch://v1/import?${params.toString()}`;
 }
@@ -619,21 +637,15 @@ export function UserMonitorPage() {
     ? `${currentKeyName} (${maskPortalKey(boundKey)})`
     : maskPortalKey(boundKey);
 
-  const handleCcSwitchImport = (clientType: CcSwitchClientType) => {
+  const handleCcSwitchImport = () => {
     if (!boundKey) {
       setPortalError('请先绑定 API key。');
       return;
     }
-    const client =
-      CC_SWITCH_CLIENTS.find((item) => item.type === clientType) ?? CC_SWITCH_CLIENTS[0];
-    const providerName = currentKeyName
-      ? `CliProxy ${currentKeyName} ${client.label}`
-      : `CliProxy ${client.label}`;
     window.open(
       buildCcSwitchImportUrl({
         apiKey: boundKey,
-        clientType,
-        providerName,
+        providerName: CC_SWITCH_CODEX_PROVIDER,
       }),
       '_self'
     );
@@ -1328,18 +1340,14 @@ export function UserMonitorPage() {
               >
                 解绑
               </Button>
-              <div className={styles.ccSwitchActions} aria-label="导入 CC Switch">
-                {CC_SWITCH_CLIENTS.map((client) => (
-                  <button
-                    key={client.type}
-                    type="button"
-                    onClick={() => handleCcSwitchImport(client.type)}
-                    title={`导入到 CC Switch ${client.label}`}
-                  >
-                    {client.label}
-                  </button>
-                ))}
-              </div>
+              <button
+                className={styles.ccSwitchImportButton}
+                type="button"
+                onClick={handleCcSwitchImport}
+                title="导入 CC-Switch"
+              >
+                导入CC-Switch
+              </button>
             </div>
           ) : (
             <div className={styles.bindControls}>
@@ -1445,40 +1453,52 @@ export function UserMonitorPage() {
                 costItems: [],
               },
             ]
-        ).map((card) => (
-          <article
-            className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
-            key={card.id}
-          >
-            <div className={styles.summaryCardTop}>
-              <span>{card.title}</span>
-              <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
-            </div>
-            <strong>
-              {summaryLoading
-                ? '--'
-                : card.format === 'currency'
-                  ? formatCurrency(card.value)
-                  : formatCompactTokenNumber(card.value)}
-            </strong>
-            {card.format === 'currency' ? (
-              <div className={styles.summaryCostBreakdown}>
-                {(card.costItems || []).filter((item) => item.cost > 0).length > 0 ? (
-                  (card.costItems || [])
-                    .filter((item) => item.cost > 0)
-                    .map((item) => (
+        ).map((card) => {
+          const pricedCostItems = (card.costItems || []).filter((item) => item.cost > 0);
+          const visibleCostItems = pricedCostItems.slice(0, 2);
+          const costTooltip =
+            pricedCostItems.length > 0
+              ? pricedCostItems
+                  .map((item) => `${item.model}: ${formatCurrency(item.cost)}`)
+                  .join('\n')
+              : '未配置模型价格';
+
+          return (
+            <article
+              className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''} ${
+                card.format === 'currency' ? styles.costTooltipHost : ''
+              }`}
+              data-tooltip={card.format === 'currency' ? costTooltip : undefined}
+              key={card.id}
+            >
+              <div className={styles.summaryCardTop}>
+                <span>{card.title}</span>
+                <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
+              </div>
+              <strong>
+                {summaryLoading
+                  ? '--'
+                  : card.format === 'currency'
+                    ? formatCurrency(card.value)
+                    : formatCompactTokenNumber(card.value)}
+              </strong>
+              {card.format === 'currency' ? (
+                <div className={styles.summaryCostBreakdown}>
+                  {visibleCostItems.length > 0 ? (
+                    visibleCostItems.map((item) => (
                       <span key={item.model} title={item.model}>
                         {item.model}: {formatCurrency(item.cost)}
                       </span>
                     ))
-                ) : (
-                  <span>未配置模型价格</span>
-                )}
-              </div>
-            ) : null}
-            <small>{card.label}</small>
-          </article>
-        ))}
+                  ) : (
+                    <span>未配置模型价格</span>
+                  )}
+                </div>
+              ) : null}
+              <small>{card.label}</small>
+            </article>
+          );
+        })}
       </section>
 
       {boundKey ? (

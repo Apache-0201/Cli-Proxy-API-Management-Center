@@ -326,15 +326,51 @@
 .costMeta {
   flex-direction: column;
   flex-wrap: nowrap;
-  max-height: 72px;
   min-width: 0;
-  overflow-y: auto;
+  overflow: hidden;
 
   span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.costTooltipHost {
+  position: relative;
+  overflow: visible;
+
+  &::after {
+    position: absolute;
+    right: 14px;
+    bottom: calc(100% + 10px);
+    z-index: 20;
+    display: block;
+    max-width: min(360px, calc(100vw - 48px));
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-primary);
+    box-shadow: $shadow-lg;
+    color: var(--text-primary);
+    content: attr(data-tooltip);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    opacity: 0;
+    pointer-events: none;
+    text-align: left;
+    transform: translateY(4px);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease;
+    white-space: pre-line;
+  }
+
+  &:hover::after {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

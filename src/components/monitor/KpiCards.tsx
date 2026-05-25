@@ -109,6 +109,11 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
   };
   const totalCost = modelCosts.reduce((sum, item) => sum + item.cost, 0);
   const pricedModelCosts = modelCosts.filter((item) => item.cost > 0);
+  const visibleModelCosts = pricedModelCosts.slice(0, 2);
+  const costTooltip =
+    pricedModelCosts.length > 0
+      ? pricedModelCosts.map((item) => `${item.model}: ${formatCurrency(item.cost)}`).join('\n')
+      : '未配置模型价格';
 
   return (
     <div className={styles.kpiGrid}>
@@ -174,7 +179,10 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
       </div>
 
       {/* 成本 */}
-      <div className={`${styles.kpiCard} ${styles.cyan}`}>
+      <div
+        className={`${styles.kpiCard} ${styles.cyan} ${styles.costTooltipHost}`}
+        data-tooltip={costTooltip}
+      >
         <div className={styles.kpiTitle}>
           <span className={styles.kpiLabel}>成本</span>
           <span className={styles.kpiTag}>{timeRangeLabel}</span>
@@ -183,8 +191,8 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
         <div className={`${styles.kpiMeta} ${styles.costMeta}`}>
           {loading ? (
             <span>加载中</span>
-          ) : pricedModelCosts.length > 0 ? (
-            pricedModelCosts.map((item) => (
+          ) : visibleModelCosts.length > 0 ? (
+            visibleModelCosts.map((item) => (
               <span key={item.model} title={item.model}>
                 {item.model}: {formatCurrency(item.cost)}
               </span>
