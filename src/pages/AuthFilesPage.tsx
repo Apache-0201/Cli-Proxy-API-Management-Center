@@ -18,6 +18,7 @@ import { AvailableModelsCard } from '@/features/authFiles/components/AvailableMo
 import { AuthFileDetailModal } from '@/features/authFiles/components/AuthFileDetailModal';
 import { AuthFileModelsModal } from '@/features/authFiles/components/AuthFileModelsModal';
 import { AuthFilesPrefixProxyEditorModal } from '@/features/authFiles/components/AuthFilesPrefixProxyEditorModal';
+import { ModelPricingCard } from '@/features/authFiles/components/ModelPricingCard';
 import { OAuthExcludedCard } from '@/features/authFiles/components/OAuthExcludedCard';
 import { OAuthModelAliasCard } from '@/features/authFiles/components/OAuthModelAliasCard';
 import { useAuthFilesData } from '@/features/authFiles/hooks/useAuthFilesData';
@@ -606,6 +607,8 @@ export function AuthFilesPage() {
           </div>
         )}
       </Card>
+
+      <ModelPricingCard />
 
       <OAuthExcludedCard
         disableControls={disableControls}

@@ -323,6 +323,21 @@
   }
 }
 
+.costMeta {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 72px;
+  min-width: 0;
+  overflow-y: auto;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .kpiSuccess {
   color: var(--success-color, #22c55e);
 }

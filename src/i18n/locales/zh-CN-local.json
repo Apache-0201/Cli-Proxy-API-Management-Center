@@ -23,7 +23,6 @@
       "cached": "缓存",
       "avg_tpm": "平均 TPM",
       "avg_rpm": "平均 RPM",
-      "avg_rpd": "日均 RPD",
       "tokens_per_minute": "每分钟 Token",
       "requests_per_minute": "每分钟请求",
       "requests_per_day": "每日请求数"

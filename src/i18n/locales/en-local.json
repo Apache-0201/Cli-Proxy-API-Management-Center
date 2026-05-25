@@ -23,7 +23,6 @@
       "cached": "Cached",
       "avg_tpm": "Avg TPM",
       "avg_rpm": "Avg RPM",
-      "avg_rpd": "Avg RPD",
       "tokens_per_minute": "Tokens per minute",
       "requests_per_minute": "Requests per minute",
       "requests_per_day": "Requests per day"

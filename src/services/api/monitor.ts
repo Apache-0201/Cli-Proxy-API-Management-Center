@@ -162,6 +162,10 @@ export interface MonitorModelDistributionItem {
   model: string;
   requests: number;
   tokens: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  reasoning_tokens?: number;
+  cached_tokens?: number;
 }
 
 export interface MonitorDailyTrendItem {
@@ -451,6 +455,10 @@ export const publicMonitorApi = {
 
   getKpi: (params: MonitorTimeRangeQuery = {}, options?: PublicMonitorRequestOptions) =>
     getPublicMonitor<MonitorKpiData>('/kpi', params, options),
+
+  getModelDistribution: (
+    params: MonitorTimeRangeQuery & { sort?: 'requests' | 'tokens'; limit?: number } = {}
+  ) => getPublicMonitor<{ items: MonitorModelDistributionItem[] }>('/model-distribution', params),
 
   getQuota: (params: MonitorTimeRangeQuery = {}, options?: PublicMonitorRequestOptions) =>
     getPublicMonitor<MonitorCodexQuotaResponse>('/quota', params, options),

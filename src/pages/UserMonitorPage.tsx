@@ -39,6 +39,13 @@ import {
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
 import type { CodexRateLimitInfo, CodexUsagePayload, CodexUsageWindow, Theme } from '@/types';
+import { computeApiUrl, detectApiBaseFromLocation } from '@/utils/connection';
+import {
+  buildModelCostItems,
+  formatCurrency,
+  loadModelPrices,
+  type ModelCostItem,
+} from '@/utils/modelPricing';
 import {
   formatCompactTokenNumber,
   formatMonitorLatencySeconds,
@@ -82,6 +89,8 @@ type SummaryCard = {
   accent: 'blue' | 'green' | 'orange' | 'slate';
   value: number;
   label: string;
+  format?: 'tokens' | 'currency';
+  costItems?: ModelCostItem[];
 };
 
 type ChartPoint = {
@@ -137,6 +146,28 @@ const CHART_LEGEND_ORDER = new Map([
   ['输入', 2],
   ['输出', 3],
 ]);
+
+type CcSwitchClientType = 'claude' | 'codex' | 'gemini';
+
+const CC_SWITCH_CLIENTS: Array<{
+  type: CcSwitchClientType;
+  label: string;
+  app: string;
+  icon: string;
+  endpointPath: string;
+  model?: string;
+}> = [
+  { type: 'claude', label: 'Claude', app: 'claude', icon: 'claude', endpointPath: '' },
+  {
+    type: 'codex',
+    label: 'Codex',
+    app: 'codex',
+    icon: 'codex',
+    endpointPath: '/v1',
+    model: 'gpt-5.5',
+  },
+  { type: 'gemini', label: 'Gemini', app: 'gemini', icon: 'gemini', endpointPath: '' },
+];
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -351,6 +382,73 @@ function formatFullRangeLabel(range: PortalRange): string {
   return `${range}日`;
 }
 
+function resolvePortalBaseUrl(): string {
+  return computeApiUrl(detectApiBaseFromLocation()).replace(/\/+$/, '');
+}
+
+function joinCcSwitchEndpoint(baseUrl: string, endpointPath: string): string {
+  const normalizedPath = endpointPath.trim().replace(/\/+$/, '');
+  if (!normalizedPath) return baseUrl;
+  return baseUrl.toLowerCase().endsWith(normalizedPath.toLowerCase())
+    ? baseUrl
+    : `${baseUrl}${normalizedPath}`;
+}
+
+function buildCcSwitchUsageScript(): string {
+  return `({
+  request: {
+    url: "{{baseUrl}}/v0/management/public/custom/monitor/kpi?api_key={{apiKey}}",
+    method: "GET"
+  },
+  extractor: function(response) {
+    var requests = Number(response && response.total_requests || 0) || 0;
+    var tokens = Number(response && response.total_tokens || 0) || 0;
+    return {
+      planName: "CliProxy",
+      isValid: true,
+      used: requests,
+      remaining: null,
+      unit: "requests",
+      extra: String(tokens) + " tokens"
+    };
+  }
+})`;
+}
+
+function buildCcSwitchImportUrl(input: {
+  apiKey: string;
+  clientType: CcSwitchClientType;
+  providerName: string;
+}): string {
+  const client =
+    CC_SWITCH_CLIENTS.find((item) => item.type === input.clientType) ?? CC_SWITCH_CLIENTS[0];
+  const baseUrl = resolvePortalBaseUrl();
+  const params = new URLSearchParams({
+    resource: 'provider',
+    app: client.app,
+    name: input.providerName,
+    homepage: baseUrl,
+    endpoint: joinCcSwitchEndpoint(baseUrl, client.endpointPath),
+    apiKey: input.apiKey.trim(),
+    icon: client.icon,
+    configFormat: 'json',
+    enabled: 'true',
+    usageEnabled: 'true',
+    usageBaseUrl: baseUrl,
+    usageScript: window.btoa(buildCcSwitchUsageScript()),
+    usageAutoInterval: '30',
+  });
+
+  if (client.model) {
+    params.set('model', client.model);
+  }
+  if (client.type === 'claude') {
+    params.set('apiKeyField', 'ANTHROPIC_API_KEY');
+  }
+
+  return `ccswitch://v1/import?${params.toString()}`;
+}
+
 function formatHourLabel(value: string, includeDate: boolean): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -497,6 +595,7 @@ export function UserMonitorPage() {
   const [quotaLoading, setQuotaLoading] = useState(false);
   const [quota, setQuota] = useState<PortalQuota | null>(null);
   const [quotaUnavailable, setQuotaUnavailable] = useState('');
+  const [priceVersion, setPriceVersion] = useState(0);
 
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
@@ -519,6 +618,26 @@ export function UserMonitorPage() {
   const currentKeyLabel = currentKeyName
     ? `${currentKeyName} (${maskPortalKey(boundKey)})`
     : maskPortalKey(boundKey);
+
+  const handleCcSwitchImport = (clientType: CcSwitchClientType) => {
+    if (!boundKey) {
+      setPortalError('请先绑定 API key。');
+      return;
+    }
+    const client =
+      CC_SWITCH_CLIENTS.find((item) => item.type === clientType) ?? CC_SWITCH_CLIENTS[0];
+    const providerName = currentKeyName
+      ? `CliProxy ${currentKeyName} ${client.label}`
+      : `CliProxy ${client.label}`;
+    window.open(
+      buildCcSwitchImportUrl({
+        apiKey: boundKey,
+        clientType,
+        providerName,
+      }),
+      '_self'
+    );
+  };
 
   const resetData = useCallback(() => {
     setSummaryCards([]);
@@ -613,6 +732,16 @@ export function UserMonitorPage() {
 
     return () => window.clearInterval(refreshTimer);
   }, [boundKey]);
+
+  useEffect(() => {
+    const handleModelPricesUpdated = () => setPriceVersion((value) => value + 1);
+    window.addEventListener('model-prices-updated', handleModelPricesUpdated);
+    window.addEventListener('storage', handleModelPricesUpdated);
+    return () => {
+      window.removeEventListener('model-prices-updated', handleModelPricesUpdated);
+      window.removeEventListener('storage', handleModelPricesUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (!boundKey) {
@@ -728,9 +857,17 @@ export function UserMonitorPage() {
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(sevenDays), api_key: boundKey }),
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(thirtyDays), api_key: boundKey }),
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(year), api_key: boundKey }),
+      publicMonitorApi.getModelDistribution({
+        ...toMonitorWindowParams(year),
+        api_key: boundKey,
+        sort: 'tokens',
+        limit: 100,
+      }),
     ])
-      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi]) => {
+      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi, yearDistribution]) => {
         if (cancelled) return;
+        const yearCosts = buildModelCostItems(yearDistribution.items || [], loadModelPrices());
+        const yearTotalCost = yearCosts.reduce((sum, item) => sum + item.cost, 0);
         setSummaryCards([
           {
             id: 'today',
@@ -755,10 +892,12 @@ export function UserMonitorPage() {
           },
           {
             id: 'year',
-            title: '累计消耗（近一年）',
+            title: '成本（近一年）',
             accent: 'slate',
-            value: yearKpi.total_tokens,
-            label: formatFullDateRange(year),
+            value: yearTotalCost,
+            label: yearKpi.total_tokens > 0 ? formatFullDateRange(year) : '暂无消耗',
+            format: 'currency',
+            costItems: yearCosts,
           },
         ]);
       })
@@ -782,7 +921,7 @@ export function UserMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [boundKey, clearInvalidBoundKey, refreshSeed, resetData]);
+  }, [boundKey, clearInvalidBoundKey, priceVersion, refreshSeed, resetData]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -1189,6 +1328,18 @@ export function UserMonitorPage() {
               >
                 解绑
               </Button>
+              <div className={styles.ccSwitchActions} aria-label="导入 CC Switch">
+                {CC_SWITCH_CLIENTS.map((client) => (
+                  <button
+                    key={client.type}
+                    type="button"
+                    onClick={() => handleCcSwitchImport(client.type)}
+                    title={`导入到 CC Switch ${client.label}`}
+                  >
+                    {client.label}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className={styles.bindControls}>
@@ -1286,10 +1437,12 @@ export function UserMonitorPage() {
               },
               {
                 id: 'year',
-                title: '累计消耗（近一年）',
+                title: '成本（近一年）',
                 accent: 'slate' as const,
                 value: 0,
-                label: formatFullDateRange(getYearWindow()),
+                label: '未配置模型价格',
+                format: 'currency' as const,
+                costItems: [],
               },
             ]
         ).map((card) => (
@@ -1301,7 +1454,28 @@ export function UserMonitorPage() {
               <span>{card.title}</span>
               <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
             </div>
-            <strong>{summaryLoading ? '--' : formatCompactTokenNumber(card.value)}</strong>
+            <strong>
+              {summaryLoading
+                ? '--'
+                : card.format === 'currency'
+                  ? formatCurrency(card.value)
+                  : formatCompactTokenNumber(card.value)}
+            </strong>
+            {card.format === 'currency' ? (
+              <div className={styles.summaryCostBreakdown}>
+                {(card.costItems || []).filter((item) => item.cost > 0).length > 0 ? (
+                  (card.costItems || [])
+                    .filter((item) => item.cost > 0)
+                    .map((item) => (
+                      <span key={item.model} title={item.model}>
+                        {item.model}: {formatCurrency(item.cost)}
+                      </span>
+                    ))
+                ) : (
+                  <span>未配置模型价格</span>
+                )}
+              </div>
+            ) : null}
             <small>{card.label}</small>
           </article>
         ))}
