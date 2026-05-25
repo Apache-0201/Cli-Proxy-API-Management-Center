@@ -646,6 +646,13 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     return t('config_management.visual.api_keys.migrate_quota_unknown');
   };
 
+  const resolveQuotaBarFillClass = (percent: number | null) => {
+    if (percent === null) return styles.apiKeyMigrateQuotaBarFillMedium;
+    if (percent >= 80) return styles.apiKeyMigrateQuotaBarFillHigh;
+    if (percent >= 50) return styles.apiKeyMigrateQuotaBarFillMedium;
+    return styles.apiKeyMigrateQuotaBarFillLow;
+  };
+
   const renderMigrateQuotaWindow = (window: AuthBindingQuotaWindow) => {
     const percent = window.remainingPercent;
     const hasPercent = percent !== null;
@@ -658,7 +665,10 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
           {hasResetLabel && <time>{window.resetLabel}</time>}
         </div>
         <div className={styles.apiKeyMigrateQuotaBar} aria-hidden="true">
-          <span style={{ width: `${percent ?? 0}%` }} />
+          <span
+            className={`${styles.apiKeyMigrateQuotaBarFill} ${resolveQuotaBarFillClass(percent)}`}
+            style={{ width: `${percent ?? 0}%` }}
+          />
         </div>
       </div>
     );
