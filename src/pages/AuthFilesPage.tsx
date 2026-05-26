@@ -6,7 +6,7 @@ import { animate } from 'motion/mini';
 import type { AnimationPlaybackControlsWithThen } from 'motion-dom';
 import { useInterval } from '@/hooks/useInterval';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { getRoutingBindingConfig } from '@/hooks/useVisualConfig';
+import { getRoutingBindingConfig, resolveAuthBindingIdentity } from '@/hooks/useVisualConfig';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,8 +54,7 @@ const AUTH_FILES_CONFIG_TABS: Array<{
 ];
 
 const resolveAuthIdentity = (file: AuthFileItem): string => {
-  const identity = file['auth_identity'] ?? file.authIdentity;
-  return typeof identity === 'string' ? identity.trim() : '';
+  return resolveAuthBindingIdentity(file as Record<string, unknown>);
 };
 
 const resolveApiKeyDisplayLabel = (name: string, clientKey: string): string => {

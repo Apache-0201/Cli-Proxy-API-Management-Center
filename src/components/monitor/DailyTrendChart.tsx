@@ -19,7 +19,9 @@ export function DailyTrendChart({ timeRange, apiFilter, isDark }: DailyTrendChar
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    queueMicrotask(() => {
+      if (!cancelled) setLoading(true);
+    });
 
     const params = {
       ...buildMonitorTimeRangeParams(timeRange),

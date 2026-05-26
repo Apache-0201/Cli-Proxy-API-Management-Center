@@ -215,9 +215,35 @@ export type ApiKeyConfigInfo = {
   authIdentity?: string;
 };
 
-function extractAuthBindingIdentity(raw: Record<string, unknown>): string {
-  const identity = raw['auth_identity'] ?? raw.authIdentity ?? raw['auth-identity'];
-  return typeof identity === 'string' ? identity.trim() : '';
+function recordString(raw: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return '';
+}
+
+function basename(value: string): string {
+  const normalized = value.trim().replace(/\\/g, '/');
+  const parts = normalized.split('/').filter(Boolean);
+  return parts[parts.length - 1] ?? '';
+}
+
+export function resolveAuthBindingIdentity(raw: Record<string, unknown>): string {
+  const identity = recordString(raw, 'auth_identity', 'authIdentity', 'auth-identity');
+  if (identity) return identity;
+
+  const provider = recordString(raw, 'provider', 'type').toLowerCase();
+  if (!provider) return '';
+
+  const account = recordString(raw, 'email', 'account');
+  if (account) return `${provider}:account:${account.toLowerCase()}`;
+
+  const fileName = basename(recordString(raw, 'name', 'fileName', 'path', 'source', 'id'));
+  return fileName ? `${provider}:file:${fileName}` : '';
 }
 
 function extractAuthBindingIndex(raw: Record<string, unknown>): string {
@@ -356,7 +382,7 @@ export function buildAuthBindingOptions(
   const seen = new Set<string>();
 
   for (const authFile of authFiles) {
-    const authIdentity = extractAuthBindingIdentity(authFile);
+    const authIdentity = resolveAuthBindingIdentity(authFile);
     if (!authIdentity || seen.has(authIdentity)) continue;
 
     const authId = extractAuthBindingId(authFile);

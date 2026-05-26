@@ -70,8 +70,12 @@ export function ServiceHealthCard() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(false);
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setLoading(true);
+        setError(false);
+      }
+    });
     monitorApi
       .getServiceHealth()
       .then((res) => {

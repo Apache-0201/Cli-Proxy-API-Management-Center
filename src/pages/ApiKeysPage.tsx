@@ -3,7 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { ApiKeysCardEditor } from '@/components/config/VisualConfigEditorBlocks';
 import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
-import { buildAuthBindingOptions, useVisualConfig } from '@/hooks/useVisualConfig';
+import {
+  buildAuthBindingOptions,
+  resolveAuthBindingIdentity,
+  useVisualConfig,
+} from '@/hooks/useVisualConfig';
 import { apiKeysApi, authFilesApi, configFileApi } from '@/services/api';
 import { useAuthStore, useNotificationStore, useQuotaStore } from '@/stores';
 import type { ApiKeyRecord } from '@/services/api';
@@ -28,8 +32,7 @@ function toApiKeyEntries(records: ApiKeyRecord[]): ProxyApiKeyEntry[] {
 }
 
 function extractAuthFileIdentity(file: AuthFileItem): string {
-  const identity = file.authIdentity ?? file['auth_identity'] ?? file['auth-identity'];
-  return typeof identity === 'string' ? identity.trim() : '';
+  return resolveAuthBindingIdentity(file as Record<string, unknown>);
 }
 
 function resolveQuotaWindowPeriod(
