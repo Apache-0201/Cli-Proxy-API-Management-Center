@@ -218,7 +218,10 @@ export function ApiKeysPage() {
             previous.index
           );
         }
-        savedRecords = await apiKeysApi.updateRecord(index, toRecord(entry, previous?.entry));
+        const record = toRecord(entry, previous?.entry);
+        savedRecords = previous
+          ? await apiKeysApi.updateRecord(index, record)
+          : await apiKeysApi.createRecord(record);
       }
       setApiKeyRecords(savedRecords);
       setVisualValues({ apiKeyEntries: toApiKeyEntries(savedRecords) });

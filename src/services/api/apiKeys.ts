@@ -80,6 +80,11 @@ export const apiKeysApi = {
     return extractApiKeyRecords(data);
   },
 
+  async createRecord(record: ApiKeyRecord): Promise<ApiKeyRecord[]> {
+    const data = await apiClient.patch<unknown>('/api-keys', record);
+    return extractApiKeyRecords(data);
+  },
+
   async updateRecord(index: number, record: ApiKeyRecord): Promise<ApiKeyRecord[]> {
     const data = await apiClient.patch<unknown>('/api-keys', { index, ...record });
     return extractApiKeyRecords(data);
