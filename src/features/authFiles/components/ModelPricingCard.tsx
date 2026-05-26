@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { loadModelPrices, saveModelPrices, type ModelPrice } from '@/utils/modelPricing';
+import {
+  loadModelPrices,
+  loadModelPricesFromConfigYaml,
+  saveModelPricesToConfigYaml,
+  type ModelPrice,
+} from '@/utils/modelPricing';
 import styles from '@/pages/AuthFilesPage.module.scss';
 
 type PriceRow = {
@@ -35,8 +40,34 @@ export function ModelPricingCard() {
   });
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const configuredCount = useMemo(() => rows.filter((row) => row.model.trim()).length, [rows]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    loadModelPricesFromConfigYaml()
+      .then((prices) => {
+        if (cancelled) return;
+        const entries = Object.entries(prices);
+        setRows(entries.length ? entries.map(([model, price]) => createPriceRow(model, price)) : []);
+        window.dispatchEvent(new Event('model-prices-updated'));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : '加载服务端价格配置失败';
+        setError(`加载服务端价格配置失败：${message}`);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const updateRow = (id: string, patch: Partial<PriceRow>) => {
     setSaved(false);
@@ -54,7 +85,7 @@ export function ModelPricingCard() {
     setRows((prev) => [...prev, createPriceRow()]);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const prices: Record<string, ModelPrice> = {};
     for (const row of rows) {
       const model = row.model.trim();
@@ -70,10 +101,19 @@ export function ModelPricingCard() {
         cache: toNumber(row.cache || row.prompt),
       };
     }
-    saveModelPrices(prices);
-    window.dispatchEvent(new Event('model-prices-updated'));
-    setError('');
-    setSaved(true);
+    setSaving(true);
+    try {
+      await saveModelPricesToConfigYaml(prices);
+      window.dispatchEvent(new Event('model-prices-updated'));
+      setError('');
+      setSaved(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '保存服务端价格配置失败';
+      setError(`保存服务端价格配置失败：${message}`);
+      setSaved(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -91,8 +131,8 @@ export function ModelPricingCard() {
           <Button variant="secondary" size="sm" onClick={handleAdd}>
             新增
           </Button>
-          <Button size="sm" onClick={handleSave}>
-            保存
+          <Button size="sm" onClick={() => void handleSave()} disabled={saving || loading}>
+            {saving ? '保存中' : '保存'}
           </Button>
         </div>
       }
@@ -109,9 +149,11 @@ export function ModelPricingCard() {
       </div>
       {error ? <div className={styles.errorBox}>{error}</div> : null}
       {saved ? (
-        <div className={styles.pricingSaved}>已保存 {configuredCount} 个模型价格。</div>
+        <div className={styles.pricingSaved}>已保存 {configuredCount} 个模型价格到 config.yaml。</div>
       ) : null}
-      {rows.length === 0 ? (
+      {loading ? (
+        <div className={styles.pricingEmpty}>正在加载服务端价格配置...</div>
+      ) : rows.length === 0 ? (
         <div className={styles.pricingEmpty}>暂无价格配置，添加模型后成本卡片才会有数值。</div>
       ) : (
         <div className={styles.pricingRows}>

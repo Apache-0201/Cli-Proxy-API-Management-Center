@@ -6,6 +6,7 @@ import {
   buildModelCostItems,
   formatCurrency,
   loadModelPrices,
+  loadModelPricesFromConfigYaml,
   type ModelCostItem,
 } from '@/utils/modelPricing';
 import { buildMonitorTimeRangeParams } from '@/utils/monitor';
@@ -64,11 +65,12 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
     Promise.all([
       monitorApi.getKpi(params),
       monitorApi.getModelDistribution({ ...params, sort: 'tokens', limit: 100 }),
+      loadModelPricesFromConfigYaml().catch(() => loadModelPrices()),
     ])
-      .then(([data, distribution]) => {
+      .then(([data, distribution, prices]) => {
         if (!cancelled) {
           setKpiData(data);
-          setModelCosts(buildModelCostItems(distribution.items || [], loadModelPrices()));
+          setModelCosts(buildModelCostItems(distribution.items || [], prices));
           setLoadedKey(requestKey);
         }
       })
@@ -108,12 +110,10 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
     avg_rpd: 0,
   };
   const totalCost = modelCosts.reduce((sum, item) => sum + item.cost, 0);
-  const pricedModelCosts = modelCosts.filter((item) => item.cost > 0);
-  const visibleModelCosts = pricedModelCosts.slice(0, 2);
-  const costTooltip =
-    pricedModelCosts.length > 0
-      ? pricedModelCosts.map((item) => `${item.model}: ${formatCurrency(item.cost)}`).join('\n')
-      : '未配置模型价格';
+  const hasModelPriceConfig = modelCosts.some((item) => item.price);
+  const totalInputCost = modelCosts.reduce((sum, item) => sum + item.inputCost, 0);
+  const totalOutputCost = modelCosts.reduce((sum, item) => sum + item.outputCost, 0);
+  const totalCacheCost = modelCosts.reduce((sum, item) => sum + item.cacheCost, 0);
 
   return (
     <div className={styles.kpiGrid}>
@@ -179,10 +179,7 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
       </div>
 
       {/* 成本 */}
-      <div
-        className={`${styles.kpiCard} ${styles.cyan} ${styles.costTooltipHost}`}
-        data-tooltip={costTooltip}
-      >
+      <div className={`${styles.kpiCard} ${styles.cyan}`}>
         <div className={styles.kpiTitle}>
           <span className={styles.kpiLabel}>成本</span>
           <span className={styles.kpiTag}>{timeRangeLabel}</span>
@@ -191,12 +188,18 @@ export function KpiCards({ timeRange, apiFilter }: KpiCardsProps) {
         <div className={`${styles.kpiMeta} ${styles.costMeta}`}>
           {loading ? (
             <span>加载中</span>
-          ) : visibleModelCosts.length > 0 ? (
-            visibleModelCosts.map((item) => (
-              <span key={item.model} title={item.model}>
-                {item.model}: {formatCurrency(item.cost)}
+          ) : hasModelPriceConfig ? (
+            <>
+              <span className={`${styles.costBreakdownRow} ${styles.inputCost}`}>
+                输入:{formatCurrency(totalInputCost)}
               </span>
-            ))
+              <span className={`${styles.costBreakdownRow} ${styles.outputCost}`}>
+                输出:{formatCurrency(totalOutputCost)}
+              </span>
+              <span className={`${styles.costBreakdownRow} ${styles.cacheCost}`}>
+                缓存:{formatCurrency(totalCacheCost)}
+              </span>
+            </>
           ) : (
             <span>未配置模型价格</span>
           )}

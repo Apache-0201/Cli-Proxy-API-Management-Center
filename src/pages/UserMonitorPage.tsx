@@ -44,6 +44,7 @@ import {
   buildModelCostItems,
   formatCurrency,
   loadModelPrices,
+  loadModelPricesFromConfigYaml,
   type ModelCostItem,
 } from '@/utils/modelPricing';
 import {
@@ -875,10 +876,11 @@ export function UserMonitorPage() {
         sort: 'tokens',
         limit: 100,
       }),
+      loadModelPricesFromConfigYaml().catch(() => loadModelPrices()),
     ])
-      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi, yearDistribution]) => {
+      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi, yearDistribution, prices]) => {
         if (cancelled) return;
-        const yearCosts = buildModelCostItems(yearDistribution.items || [], loadModelPrices());
+        const yearCosts = buildModelCostItems(yearDistribution.items || [], prices);
         const yearTotalCost = yearCosts.reduce((sum, item) => sum + item.cost, 0);
         setSummaryCards([
           {
@@ -1454,21 +1456,15 @@ export function UserMonitorPage() {
               },
             ]
         ).map((card) => {
-          const pricedCostItems = (card.costItems || []).filter((item) => item.cost > 0);
-          const visibleCostItems = pricedCostItems.slice(0, 2);
-          const costTooltip =
-            pricedCostItems.length > 0
-              ? pricedCostItems
-                  .map((item) => `${item.model}: ${formatCurrency(item.cost)}`)
-                  .join('\n')
-              : '未配置模型价格';
+          const costItems = card.costItems || [];
+          const hasModelPriceConfig = costItems.some((item) => item.price);
+          const totalInputCost = costItems.reduce((sum, item) => sum + item.inputCost, 0);
+          const totalOutputCost = costItems.reduce((sum, item) => sum + item.outputCost, 0);
+          const totalCacheCost = costItems.reduce((sum, item) => sum + item.cacheCost, 0);
 
           return (
             <article
-              className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''} ${
-                card.format === 'currency' ? styles.costTooltipHost : ''
-              }`}
-              data-tooltip={card.format === 'currency' ? costTooltip : undefined}
+              className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
               key={card.id}
             >
               <div className={styles.summaryCardTop}>
@@ -1484,12 +1480,18 @@ export function UserMonitorPage() {
               </strong>
               {card.format === 'currency' ? (
                 <div className={styles.summaryCostBreakdown}>
-                  {visibleCostItems.length > 0 ? (
-                    visibleCostItems.map((item) => (
-                      <span key={item.model} title={item.model}>
-                        {item.model}: {formatCurrency(item.cost)}
+                  {hasModelPriceConfig ? (
+                    <>
+                      <span className={`${styles.costBreakdownRow} ${styles.inputCost}`}>
+                        输入:{formatCurrency(totalInputCost)}
                       </span>
-                    ))
+                      <span className={`${styles.costBreakdownRow} ${styles.outputCost}`}>
+                        输出:{formatCurrency(totalOutputCost)}
+                      </span>
+                      <span className={`${styles.costBreakdownRow} ${styles.cacheCost}`}>
+                        缓存:{formatCurrency(totalCacheCost)}
+                      </span>
+                    </>
                   ) : (
                     <span>未配置模型价格</span>
                   )}

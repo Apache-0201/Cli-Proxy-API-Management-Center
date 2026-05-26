@@ -329,7 +329,7 @@
   min-width: 0;
   overflow: hidden;
 
-  span {
+  > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -337,41 +337,23 @@
   }
 }
 
-.costTooltipHost {
-  position: relative;
-  overflow: visible;
+.costBreakdownRow {
+  display: block;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-  &::after {
-    position: absolute;
-    right: 14px;
-    bottom: calc(100% + 10px);
-    z-index: 20;
-    display: block;
-    max-width: min(360px, calc(100vw - 48px));
-    padding: 10px 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    background: var(--bg-primary);
-    box-shadow: $shadow-lg;
-    color: var(--text-primary);
-    content: attr(data-tooltip);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.5;
-    opacity: 0;
-    pointer-events: none;
-    text-align: left;
-    transform: translateY(4px);
-    transition:
-      opacity 0.16s ease,
-      transform 0.16s ease;
-    white-space: pre-line;
-  }
+.inputCost {
+  color: #2563eb;
+}
 
-  &:hover::after {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.outputCost {
+  color: #16a34a;
+}
+
+.cacheCost {
+  color: #7c3aed;
 }
 
 .kpiSuccess {
