@@ -298,6 +298,36 @@
   }
 }
 
+.ccSwitchImportButton {
+  min-width: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, #f97316 62%, transparent);
+  border-radius: $radius-md;
+  background-color: #f97316;
+  box-shadow: none;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all $transition-fast;
+
+  &:hover {
+    border-color: #ea580c;
+    background-color: #ea580c;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
 .quotaPanel {
   display: flex;
   flex-direction: column;
@@ -350,8 +380,7 @@
   border-radius: $radius-full;
   background:
     radial-gradient(circle at 35% 18%, rgba(255, 255, 214, 0.85) 0%, rgba(255, 255, 214, 0) 32%),
-    linear-gradient(180deg, rgba(255, 229, 93, 0.96) 0%, rgba(217, 166, 38, 0.98) 100%),
-    #dfad2f;
+    linear-gradient(180deg, rgba(255, 229, 93, 0.96) 0%, rgba(217, 166, 38, 0.98) 100%), #dfad2f;
   color: #543806;
   font-size: 13px;
   font-weight: 800;
@@ -580,6 +609,43 @@
   &.loading {
     opacity: 0.72;
   }
+}
+
+.summaryCostBreakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.25;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.costBreakdownRow {
+  display: block;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inputCost {
+  color: #2563eb;
+}
+
+.outputCost {
+  color: #16a34a;
+}
+
+.cacheCost {
+  color: #7c3aed;
 }
 
 .summaryCardTop {

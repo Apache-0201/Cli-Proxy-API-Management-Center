@@ -2,47 +2,104 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { ApiKeysCardEditor } from '@/components/config/VisualConfigEditorBlocks';
-import {
-  buildAuthBindingOptions,
-  updateApiKeyEntriesInYaml,
-  useVisualConfig,
-} from '@/hooks/useVisualConfig';
-import { authFilesApi, configFileApi } from '@/services/api';
-import { useAuthStore, useNotificationStore } from '@/stores';
-import type { AuthFileItem } from '@/types/authFile';
+import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
+import { buildAuthBindingOptions, useVisualConfig } from '@/hooks/useVisualConfig';
+import { apiKeysApi, authFilesApi, configFileApi } from '@/services/api';
+import { useAuthStore, useNotificationStore, useQuotaStore } from '@/stores';
+import type { ApiKeyRecord } from '@/services/api';
+import type { AuthFileItem, CodexQuotaState, CodexQuotaWindow } from '@/types';
 import type { AuthBindingOption, ProxyApiKeyEntry } from '@/types/visualConfig';
+import { makeClientId } from '@/types/visualConfig';
 import styles from './ApiKeysPage.module.scss';
-
-const API_KEY_FILTER_STORAGE_KEY = 'api-keys:auth-binding-filter';
 
 const CONFIG_SAVE_ERROR_TRANSLATIONS: Record<string, string> = {
   config_conflict: 'notification.config_conflict',
   'config version is missing; reload before saving': 'notification.config_version_missing',
 };
 
+function toApiKeyEntries(records: ApiKeyRecord[]): ProxyApiKeyEntry[] {
+  return records.map((record) => ({
+    id: makeClientId(),
+    key: record['api-key'],
+    name: record.name ?? '',
+    ...(record.auth_identity ? { authIdentity: record.auth_identity } : {}),
+    ...(record.tags?.length ? { tags: record.tags } : {}),
+  }));
+}
+
+function extractAuthFileIdentity(file: AuthFileItem): string {
+  const identity = file.authIdentity ?? file['auth_identity'] ?? file['auth-identity'];
+  return typeof identity === 'string' ? identity.trim() : '';
+}
+
+function resolveQuotaWindowPeriod(
+  window: CodexQuotaWindow
+): NonNullable<AuthBindingOption['quotaWindows']>[number]['period'] {
+  const labelKey = window.labelKey ?? '';
+  const id = window.id.toLowerCase();
+  if (id.includes('weekly') || labelKey.includes('secondary_window')) {
+    return 'weekly';
+  }
+  if (id.includes('five-hour') || labelKey.includes('primary_window')) {
+    return 'five-hour';
+  }
+  return 'unknown';
+}
+
+function toAuthBindingQuotaWindows(
+  quota?: CodexQuotaState
+): NonNullable<AuthBindingOption['quotaWindows']> {
+  if (quota?.status !== 'success') return [];
+
+  return quota.windows
+    .filter((window) => window.id === 'five-hour' || window.id === 'weekly')
+    .map((window) => {
+      const period = resolveQuotaWindowPeriod(window);
+      const usedPercent = window.usedPercent;
+      const remainingPercent =
+        usedPercent === null ? null : Math.round(Math.max(0, Math.min(100, 100 - usedPercent)));
+      const resetLabel = window.resetLabel && window.resetLabel !== '-' ? window.resetLabel : '';
+      if (remainingPercent === null && !resetLabel) return null;
+
+      return {
+        id: window.id,
+        period,
+        remainingPercent,
+        ...(resetLabel ? { resetLabel } : {}),
+      };
+    })
+    .filter((window): window is NonNullable<AuthBindingOption['quotaWindows']>[number] =>
+      Boolean(window)
+    );
+}
+
 export function ApiKeysPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const {
-    visualValues,
-    loadVisualValuesFromYaml,
-    setVisualValues,
-  } = useVisualConfig();
+  const codexQuota = useQuotaStore((state) => state.codexQuota);
+  const { visualValues, loadVisualValuesFromYaml, setVisualValues } = useVisualConfig();
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
-  const [serverYaml, setServerYaml] = useState('');
-  const [configHash, setConfigHash] = useState('');
+  const [apiKeyRecords, setApiKeyRecords] = useState<ApiKeyRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const disableControls = connectionStatus !== 'connected' || loading || saving;
   const isAccountBind = visualValues.routingStrategy === 'account-bind';
-  const authBindingOptions = useMemo<AuthBindingOption[]>(
-    () => buildAuthBindingOptions(authFiles),
-    [authFiles]
-  );
+  const authBindingOptions = useMemo<AuthBindingOption[]>(() => {
+    const fileByIdentity = new Map(
+      authFiles
+        .map((file) => [extractAuthFileIdentity(file), file] as const)
+        .filter(([identity]) => identity)
+    );
+    return buildAuthBindingOptions(authFiles).map((option) => {
+      const authFile = fileByIdentity.get(option.authIdentity ?? option.value);
+      const quotaWindows = authFile ? toAuthBindingQuotaWindows(codexQuota[authFile.name]) : [];
+      return quotaWindows.length > 0 ? { ...option, quotaWindows } : option;
+    });
+  }, [authFiles, codexQuota]);
 
   const getConfigSaveErrorMessage = useCallback(
     (err: unknown): string => {
@@ -57,16 +114,17 @@ export function ApiKeysPage() {
     setLoading(true);
     setError('');
     try {
-      const [snapshot, authFilesResponse] = await Promise.all([
+      const [snapshot, authFilesResponse, apiKeyRecordsResponse] = await Promise.all([
         configFileApi.fetchConfigYamlSnapshot(),
         authFilesApi.list(),
+        apiKeysApi.listRecords(),
       ]);
       const loadResult = loadVisualValuesFromYaml(snapshot.content);
       if (!loadResult.ok) {
         throw new Error(loadResult.error);
       }
-      setServerYaml(snapshot.content);
-      setConfigHash(snapshot.hash);
+      setApiKeyRecords(apiKeyRecordsResponse);
+      setVisualValues({ apiKeyEntries: toApiKeyEntries(apiKeyRecordsResponse) });
       setAuthFiles(authFilesResponse.files ?? []);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : t('api_keys.load_failed');
@@ -75,33 +133,39 @@ export function ApiKeysPage() {
     } finally {
       setLoading(false);
     }
-  }, [loadVisualValuesFromYaml, showNotification, t]);
+  }, [loadVisualValuesFromYaml, setVisualValues, showNotification, t]);
 
   useEffect(() => {
     loadPageData();
   }, [loadPageData]);
 
+  useEffect(() => {
+    if (loading || connectionStatus !== 'connected' || authFiles.length === 0) return;
+    void refreshAuthFilesQuota(authFiles, t);
+  }, [authFiles, connectionStatus, loading, t]);
+
   const handleApiKeyEntriesChange = async (apiKeyEntries: ProxyApiKeyEntry[]) => {
     setVisualValues({ apiKeyEntries });
     setSaving(true);
     try {
-      const nextYaml = updateApiKeyEntriesInYaml(
-        serverYaml,
-        apiKeyEntries,
-        isAccountBind
+      const existingRecordsByKey = new Map(
+        apiKeyRecords.map((record) => [record['api-key'], record])
       );
-
-      if (nextYaml === serverYaml) {
-        loadVisualValuesFromYaml(serverYaml);
-        showNotification(t('config_management.diff.no_changes'), 'info');
-        return;
-      }
-
-      await configFileApi.saveConfigYaml(nextYaml, configHash);
-      const refreshedSnapshot = await configFileApi.fetchConfigYamlSnapshot();
-      setServerYaml(refreshedSnapshot.content);
-      setConfigHash(refreshedSnapshot.hash);
-      loadVisualValuesFromYaml(refreshedSnapshot.content);
+      const records = apiKeyEntries.map<ApiKeyRecord>(({ key, name, authIdentity, tags }) => {
+        const existing = existingRecordsByKey.get(key);
+        const normalizedTags = (tags ?? existing?.tags ?? [])
+          .map((tag) => tag.trim())
+          .filter(Boolean);
+        return {
+          'api-key': key,
+          ...(name.trim() ? { name: name.trim() } : {}),
+          ...(isAccountBind && authIdentity?.trim() ? { auth_identity: authIdentity.trim() } : {}),
+          ...(normalizedTags.length ? { tags: normalizedTags } : {}),
+        };
+      });
+      const savedRecords = await apiKeysApi.replaceRecords(records);
+      setApiKeyRecords(savedRecords);
+      setVisualValues({ apiKeyEntries: toApiKeyEntries(savedRecords) });
       showNotification(t('config_management.save_success'), 'success');
     } catch (err: unknown) {
       const message = getConfigSaveErrorMessage(err);
@@ -135,7 +199,6 @@ export function ApiKeysPage() {
             authBindingOptions={authBindingOptions}
             defaultModelAccount={visualValues.defaultModelAccount}
             enableAuthBindingFilter
-            authBindingFilterStorageKey={API_KEY_FILTER_STORAGE_KEY}
           />
         )}
       </Card>

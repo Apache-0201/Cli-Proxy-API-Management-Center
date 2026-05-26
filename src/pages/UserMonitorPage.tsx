@@ -39,6 +39,14 @@ import {
 } from '@/services/api';
 import { useNotificationStore, useThemeStore } from '@/stores';
 import type { CodexRateLimitInfo, CodexUsagePayload, CodexUsageWindow, Theme } from '@/types';
+import { computeApiUrl, detectApiBaseFromLocation } from '@/utils/connection';
+import {
+  buildModelCostItems,
+  formatCurrency,
+  loadModelPrices,
+  loadModelPricesFromConfigYaml,
+  type ModelCostItem,
+} from '@/utils/modelPricing';
 import {
   formatCompactTokenNumber,
   formatMonitorLatencySeconds,
@@ -82,6 +90,8 @@ type SummaryCard = {
   accent: 'blue' | 'green' | 'orange' | 'slate';
   value: number;
   label: string;
+  format?: 'tokens' | 'currency';
+  costItems?: ModelCostItem[];
 };
 
 type ChartPoint = {
@@ -137,6 +147,11 @@ const CHART_LEGEND_ORDER = new Map([
   ['输入', 2],
   ['输出', 3],
 ]);
+
+const CC_SWITCH_CODEX_PROVIDER = 'jobmd';
+const CC_SWITCH_CODEX_ENDPOINT_PATH = '/v1';
+const CC_SWITCH_CODEX_MODEL = 'gpt-5.4';
+const CC_SWITCH_CODEX_REASONING_EFFORT = 'high';
 
 const EMPTY_KPI: MonitorKpiData = {
   total_requests: 0,
@@ -351,6 +366,108 @@ function formatFullRangeLabel(range: PortalRange): string {
   return `${range}日`;
 }
 
+function resolvePortalBaseUrl(): string {
+  return computeApiUrl(detectApiBaseFromLocation()).replace(/\/+$/, '');
+}
+
+function resolveCurrentOrigin(): string {
+  return window.location.origin.replace(/\/+$/, '') || resolvePortalBaseUrl();
+}
+
+function joinCcSwitchEndpoint(baseUrl: string, endpointPath: string): string {
+  const normalizedPath = endpointPath.trim().replace(/\/+$/, '');
+  if (!normalizedPath) return baseUrl;
+  return baseUrl.toLowerCase().endsWith(normalizedPath.toLowerCase())
+    ? baseUrl
+    : `${baseUrl}${normalizedPath}`;
+}
+
+function encodeBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return window.btoa(binary);
+}
+
+function buildCcSwitchCodexConfig(endpoint: string): string {
+  return `model = "${CC_SWITCH_CODEX_MODEL}"
+model_reasoning_effort = "${CC_SWITCH_CODEX_REASONING_EFFORT}"
+model_provider = "${CC_SWITCH_CODEX_PROVIDER}"
+
+[model_providers.${CC_SWITCH_CODEX_PROVIDER}]
+base_url = "${endpoint}"
+name = "${CC_SWITCH_CODEX_PROVIDER}"
+requires_openai_auth = true
+wire_api = "responses"
+supports_websockets = true
+
+[features]
+multi_agent = true
+unified_exec = true
+`;
+}
+
+function buildCcSwitchCodexSettings(apiKey: string, endpoint: string): string {
+  return JSON.stringify(
+    {
+      auth: {
+        auth_mode: 'apikey',
+        OPENAI_API_KEY: apiKey.trim(),
+      },
+      config: buildCcSwitchCodexConfig(endpoint),
+    },
+    null,
+    2
+  );
+}
+
+function buildCcSwitchUsageScript(): string {
+  return `({
+  request: {
+    url: "{{baseUrl}}/v0/management/public/custom/monitor/kpi?api_key={{apiKey}}",
+    method: "GET"
+  },
+  extractor: function(response) {
+    var requests = Number(response && response.total_requests || 0) || 0;
+    var tokens = Number(response && response.total_tokens || 0) || 0;
+    return {
+      planName: "CliProxy",
+      isValid: true,
+      used: requests,
+      remaining: null,
+      unit: "requests",
+      extra: String(tokens) + " tokens"
+    };
+  }
+})`;
+}
+
+function buildCcSwitchImportUrl(input: { apiKey: string; providerName: string }): string {
+  const baseUrl = resolveCurrentOrigin();
+  const endpoint = joinCcSwitchEndpoint(baseUrl, CC_SWITCH_CODEX_ENDPOINT_PATH);
+  const params = new URLSearchParams({
+    resource: 'provider',
+    app: 'codex',
+    name: input.providerName,
+    homepage: baseUrl,
+    endpoint,
+    apiKey: input.apiKey.trim(),
+    icon: 'codex',
+    model: CC_SWITCH_CODEX_MODEL,
+    configFormat: 'json',
+    config: encodeBase64(buildCcSwitchCodexSettings(input.apiKey, endpoint)),
+    enabled: 'true',
+    usageEnabled: 'true',
+    usageBaseUrl: baseUrl,
+    usageScript: window.btoa(buildCcSwitchUsageScript()),
+    usageAutoInterval: '30',
+  });
+
+  return `ccswitch://v1/import?${params.toString()}`;
+}
+
 function formatHourLabel(value: string, includeDate: boolean): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -489,6 +606,7 @@ export function UserMonitorPage() {
 
   const [inputKey, setInputKey] = useState('');
   const [boundKey, setBoundKey] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
+  const [currentKeyName, setCurrentKeyName] = useState('');
   const [portalError, setPortalError] = useState('');
   const [bindingLoading, setBindingLoading] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
@@ -496,6 +614,7 @@ export function UserMonitorPage() {
   const [quotaLoading, setQuotaLoading] = useState(false);
   const [quota, setQuota] = useState<PortalQuota | null>(null);
   const [quotaUnavailable, setQuotaUnavailable] = useState('');
+  const [priceVersion, setPriceVersion] = useState(0);
 
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryCards, setSummaryCards] = useState<SummaryCard[]>([]);
@@ -515,7 +634,23 @@ export function UserMonitorPage() {
   const [logTotalPages, setLogTotalPages] = useState(0);
   const [logKpi, setLogKpi] = useState<MonitorKpiData>(EMPTY_KPI);
 
-  const currentKeyLabel = maskPortalKey(boundKey);
+  const currentKeyLabel = currentKeyName
+    ? `${currentKeyName} (${maskPortalKey(boundKey)})`
+    : maskPortalKey(boundKey);
+
+  const handleCcSwitchImport = () => {
+    if (!boundKey) {
+      setPortalError('请先绑定 API key。');
+      return;
+    }
+    window.open(
+      buildCcSwitchImportUrl({
+        apiKey: boundKey,
+        providerName: CC_SWITCH_CODEX_PROVIDER,
+      }),
+      '_self'
+    );
+  };
 
   const resetData = useCallback(() => {
     setSummaryCards([]);
@@ -526,6 +661,7 @@ export function UserMonitorPage() {
     setLogKpi(EMPTY_KPI);
     setQuota(null);
     setQuotaUnavailable('');
+    setCurrentKeyName('');
   }, []);
 
   const clearInvalidBoundKey = useCallback(() => {
@@ -609,6 +745,41 @@ export function UserMonitorPage() {
 
     return () => window.clearInterval(refreshTimer);
   }, [boundKey]);
+
+  useEffect(() => {
+    const handleModelPricesUpdated = () => setPriceVersion((value) => value + 1);
+    window.addEventListener('model-prices-updated', handleModelPricesUpdated);
+    window.addEventListener('storage', handleModelPricesUpdated);
+    return () => {
+      window.removeEventListener('model-prices-updated', handleModelPricesUpdated);
+      window.removeEventListener('storage', handleModelPricesUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!boundKey) {
+      setCurrentKeyName('');
+      return;
+    }
+
+    let cancelled = false;
+    publicMonitorApi
+      .getKeyTokenStats({
+        ...toMonitorWindowParams(getRangeWindow(DEFAULT_KEY_SHARE_RANGE)),
+        api_key: boundKey,
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setCurrentKeyName(payload.current_key?.api_key_name?.trim() || '');
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentKeyName('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [boundKey, refreshSeed]);
 
   useEffect(() => {
     if (!themeMenuOpen) return;
@@ -699,9 +870,18 @@ export function UserMonitorPage() {
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(sevenDays), api_key: boundKey }),
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(thirtyDays), api_key: boundKey }),
       publicMonitorApi.getKpi({ ...toMonitorWindowParams(year), api_key: boundKey }),
+      publicMonitorApi.getModelDistribution({
+        ...toMonitorWindowParams(year),
+        api_key: boundKey,
+        sort: 'tokens',
+        limit: 100,
+      }),
+      loadModelPricesFromConfigYaml().catch(() => loadModelPrices()),
     ])
-      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi]) => {
+      .then(([todayKpi, sevenKpi, thirtyKpi, yearKpi, yearDistribution, prices]) => {
         if (cancelled) return;
+        const yearCosts = buildModelCostItems(yearDistribution.items || [], prices);
+        const yearTotalCost = yearCosts.reduce((sum, item) => sum + item.cost, 0);
         setSummaryCards([
           {
             id: 'today',
@@ -726,10 +906,12 @@ export function UserMonitorPage() {
           },
           {
             id: 'year',
-            title: '累计消耗（近一年）',
+            title: '成本（近一年）',
             accent: 'slate',
-            value: yearKpi.total_tokens,
-            label: formatFullDateRange(year),
+            value: yearTotalCost,
+            label: yearKpi.total_tokens > 0 ? formatFullDateRange(year) : '暂无消耗',
+            format: 'currency',
+            costItems: yearCosts,
           },
         ]);
       })
@@ -753,7 +935,7 @@ export function UserMonitorPage() {
     return () => {
       cancelled = true;
     };
-  }, [boundKey, clearInvalidBoundKey, refreshSeed, resetData]);
+  }, [boundKey, clearInvalidBoundKey, priceVersion, refreshSeed, resetData]);
 
   useEffect(() => {
     if (!boundKey) {
@@ -1160,6 +1342,14 @@ export function UserMonitorPage() {
               >
                 解绑
               </Button>
+              <button
+                className={styles.ccSwitchImportButton}
+                type="button"
+                onClick={handleCcSwitchImport}
+                title="导入 CC-Switch"
+              >
+                导入CC-Switch
+              </button>
             </div>
           ) : (
             <div className={styles.bindControls}>
@@ -1257,25 +1447,60 @@ export function UserMonitorPage() {
               },
               {
                 id: 'year',
-                title: '累计消耗（近一年）',
+                title: '成本（近一年）',
                 accent: 'slate' as const,
                 value: 0,
-                label: formatFullDateRange(getYearWindow()),
+                label: '未配置模型价格',
+                format: 'currency' as const,
+                costItems: [],
               },
             ]
-        ).map((card) => (
-          <article
-            className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
-            key={card.id}
-          >
-            <div className={styles.summaryCardTop}>
-              <span>{card.title}</span>
-              <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
-            </div>
-            <strong>{summaryLoading ? '--' : formatCompactTokenNumber(card.value)}</strong>
-            <small>{card.label}</small>
-          </article>
-        ))}
+        ).map((card) => {
+          const costItems = card.costItems || [];
+          const hasModelPriceConfig = costItems.some((item) => item.price);
+          const totalInputCost = costItems.reduce((sum, item) => sum + item.inputCost, 0);
+          const totalOutputCost = costItems.reduce((sum, item) => sum + item.outputCost, 0);
+          const totalCacheCost = costItems.reduce((sum, item) => sum + item.cacheCost, 0);
+
+          return (
+            <article
+              className={`${styles.summaryCard} ${styles[card.accent]} ${summaryLoading ? styles.loading : ''}`}
+              key={card.id}
+            >
+              <div className={styles.summaryCardTop}>
+                <span>{card.title}</span>
+                <span className={styles.summaryIcon}>{renderSummaryIcon(card.id)}</span>
+              </div>
+              <strong>
+                {summaryLoading
+                  ? '--'
+                  : card.format === 'currency'
+                    ? formatCurrency(card.value)
+                    : formatCompactTokenNumber(card.value)}
+              </strong>
+              {card.format === 'currency' ? (
+                <div className={styles.summaryCostBreakdown}>
+                  {hasModelPriceConfig ? (
+                    <>
+                      <span className={`${styles.costBreakdownRow} ${styles.inputCost}`}>
+                        输入:{formatCurrency(totalInputCost)}
+                      </span>
+                      <span className={`${styles.costBreakdownRow} ${styles.outputCost}`}>
+                        输出:{formatCurrency(totalOutputCost)}
+                      </span>
+                      <span className={`${styles.costBreakdownRow} ${styles.cacheCost}`}>
+                        缓存:{formatCurrency(totalCacheCost)}
+                      </span>
+                    </>
+                  ) : (
+                    <span>未配置模型价格</span>
+                  )}
+                </div>
+              ) : null}
+              <small>{card.label}</small>
+            </article>
+          );
+        })}
       </section>
 
       {boundKey ? (

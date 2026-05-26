@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { isMap, parse as parseYaml, parseDocument } from 'yaml';
 import type {
   AuthBindingOption,
+  AuthBindingQuotaWindow,
   ProxyApiKeyEntry,
   PayloadFilterRule,
   PayloadParamEntry,
@@ -234,13 +235,13 @@ function extractAuthBindingId(raw: Record<string, unknown>): string {
   return typeof authId === 'string' ? authId.trim() : '';
 }
 
+function extractAuthBindingCostCenter(raw: Record<string, unknown>): string {
+  const costCenter = raw.costCenter ?? raw.cost_center ?? raw['cost-center'];
+  return typeof costCenter === 'string' ? costCenter.trim() : '';
+}
+
 function extractAuthBindingSourceKeys(raw: Record<string, unknown>): string[] {
-  const candidates = [
-    raw.account,
-    raw.email,
-    raw.name,
-    raw.label,
-  ];
+  const candidates = [raw.account, raw.email, raw.name, raw.label];
 
   const seen = new Set<string>();
   const keys: string[] = [];
@@ -254,6 +255,100 @@ function extractAuthBindingSourceKeys(raw: Record<string, unknown>): string[] {
   return keys;
 }
 
+function normalizeNumberValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function firstRecordValue(
+  raw: Record<string, unknown>,
+  ...keys: string[]
+): Record<string, unknown> | null {
+  for (const key of keys) {
+    const value = raw[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
+    }
+  }
+  return null;
+}
+
+function firstValue(raw: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (raw[key] !== undefined) return raw[key];
+  }
+  return undefined;
+}
+
+function formatQuotaResetLabel(value: unknown): string | undefined {
+  const numeric = normalizeNumberValue(value);
+  if (numeric !== null) {
+    const timestamp = numeric > 1_000_000_000_000 ? numeric : numeric * 1000;
+    const date = new Date(timestamp);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleString(undefined, {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || undefined;
+  }
+  return undefined;
+}
+
+function quotaWindowPeriod(raw: Record<string, unknown>): AuthBindingQuotaWindow['period'] {
+  const seconds = normalizeNumberValue(
+    firstValue(raw, 'limit_window_seconds', 'limitWindowSeconds')
+  );
+  if (seconds === 18000) return 'five-hour';
+  if (seconds === 604800) return 'weekly';
+  return 'unknown';
+}
+
+function buildAuthBindingQuotaWindow(
+  id: string,
+  raw: Record<string, unknown> | null
+): AuthBindingQuotaWindow | null {
+  if (!raw) return null;
+  const usedPercent = normalizeNumberValue(firstValue(raw, 'used_percent', 'usedPercent'));
+  const remainingPercent =
+    usedPercent === null ? null : Math.max(0, Math.min(100, Math.round(100 - usedPercent)));
+  return {
+    id,
+    period: quotaWindowPeriod(raw),
+    remainingPercent,
+    resetLabel: formatQuotaResetLabel(
+      firstValue(raw, 'reset_at', 'resetAt', 'reset_time', 'resetTime')
+    ),
+  };
+}
+
+function extractAuthBindingQuotaWindows(raw: Record<string, unknown>): AuthBindingQuotaWindow[] {
+  const rateLimit = firstRecordValue(raw, 'rate_limit', 'rateLimit');
+  if (!rateLimit) return [];
+  const windows = [
+    buildAuthBindingQuotaWindow(
+      'primary',
+      firstRecordValue(rateLimit, 'primary_window', 'primaryWindow')
+    ),
+    buildAuthBindingQuotaWindow(
+      'secondary',
+      firstRecordValue(rateLimit, 'secondary_window', 'secondaryWindow')
+    ),
+  ].filter((item): item is AuthBindingQuotaWindow => item !== null);
+  return windows;
+}
+
 export function buildAuthBindingOptions(
   authFiles: ReadonlyArray<Record<string, unknown>>
 ): AuthBindingOption[] {
@@ -265,16 +360,22 @@ export function buildAuthBindingOptions(
     if (!authIdentity || seen.has(authIdentity)) continue;
 
     const authId = extractAuthBindingId(authFile);
+    const fileName = typeof authFile.name === 'string' ? authFile.name.trim() : '';
     const label = extractAuthBindingNote(authFile) || authId || authIdentity;
     const authIndex = extractAuthBindingIndex(authFile);
+    const costCenter = extractAuthBindingCostCenter(authFile);
     const sourceKeys = extractAuthBindingSourceKeys(authFile);
+    const quotaWindows = extractAuthBindingQuotaWindows(authFile);
     options.push({
       value: authIdentity,
       label,
+      ...(fileName ? { fileName } : {}),
       ...(authId ? { authId } : {}),
       ...(authIndex ? { authIndex } : {}),
       authIdentity,
+      ...(costCenter ? { costCenter } : {}),
       ...(sourceKeys.length > 0 ? { sourceKeys } : {}),
+      ...(quotaWindows.length > 0 ? { quotaWindows } : {}),
     });
     seen.add(authIdentity);
   }
@@ -955,11 +1056,7 @@ export function useVisualConfig() {
         ) {
           ensureMapInDoc(doc, ['quota-warning']);
           setStringInDoc(doc, ['quota-warning', 'webhook-url'], values.quotaWarningWebhookUrl);
-          setIntFromStringInDoc(
-            doc,
-            ['quota-warning', 'threshold'],
-            values.quotaWarningThreshold
-          );
+          setIntFromStringInDoc(doc, ['quota-warning', 'threshold'], values.quotaWarningThreshold);
           deleteIfMapEmpty(doc, ['quota-warning']);
         }
 

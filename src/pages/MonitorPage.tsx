@@ -20,13 +20,11 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import {
   buildAuthBindingOptions,
-  buildApiKeyConfigMap,
-  buildApiKeyNameMap,
   getRoutingBindingConfig,
   type ApiKeyConfigInfo,
 } from '@/hooks/useVisualConfig';
 import { useThemeStore } from '@/stores';
-import { providersApi, authFilesApi, configFileApi } from '@/services/api';
+import { apiKeysApi, providersApi, authFilesApi, configFileApi } from '@/services/api';
 import { KpiCards } from '@/components/monitor/KpiCards';
 import { HourlyPerformanceChart } from '@/components/monitor/HourlyPerformanceChart';
 import { HourlyTokenChart } from '@/components/monitor/HourlyTokenChart';
@@ -149,6 +147,7 @@ export function MonitorPage() {
         vertexConfigs,
         authFilesRes,
         configYaml,
+        apiKeyRecords,
       ] = await Promise.all([
         providersApi.getOpenAIProviders().catch(() => []),
         providersApi.getGeminiKeys().catch(() => []),
@@ -157,6 +156,7 @@ export function MonitorPage() {
         providersApi.getVertexConfigs().catch(() => []),
         authFilesApi.list().catch(() => ({ files: [] })),
         configFileApi.fetchConfigYaml().catch(() => ''),
+        apiKeysApi.listRecords().catch(() => []),
       ]);
 
       // 处理 OpenAI 兼容提供商
@@ -240,8 +240,24 @@ export function MonitorPage() {
 
       setProviderMap(map);
       setProviderTypeMap(typeMap);
-      setApiKeyNameMap(configYaml ? buildApiKeyNameMap(configYaml) : {});
-      setApiKeyConfigMap(configYaml ? buildApiKeyConfigMap(configYaml) : {});
+      setApiKeyNameMap(
+        Object.fromEntries(
+          apiKeyRecords
+            .map((record) => [record['api-key'], record.name?.trim() ?? ''] as const)
+            .filter(([, name]) => name.length > 0)
+        )
+      );
+      setApiKeyConfigMap(
+        Object.fromEntries(
+          apiKeyRecords.map((record) => [
+            record['api-key'],
+            {
+              name: record.name ?? '',
+              ...(record.auth_identity ? { authIdentity: record.auth_identity } : {}),
+            } satisfies ApiKeyConfigInfo,
+          ])
+        )
+      );
       setAuthBindingOptions(buildAuthBindingOptions(authFiles as Record<string, unknown>[]));
       setAuthIndexDisplayMap(buildAuthIndexDisplayMap(authFiles as Record<string, unknown>[]));
       setAuthSourceDisplayMap(buildAuthSourceDisplayMap(authFiles as Record<string, unknown>[]));

@@ -91,15 +91,26 @@ export type ProxyApiKeyEntry = {
   key: string;
   name: string;
   authIdentity?: string;
+  tags?: string[];
 };
 
 export type AuthBindingOption = {
   value: string;
   label: string;
+  fileName?: string;
   authId?: string;
   authIndex?: string;
   authIdentity?: string;
+  costCenter?: string;
   sourceKeys?: string[];
+  quotaWindows?: AuthBindingQuotaWindow[];
+};
+
+export type AuthBindingQuotaWindow = {
+  id: string;
+  period: 'five-hour' | 'weekly' | 'unknown';
+  remainingPercent: number | null;
+  resetLabel?: string;
 };
 
 export const makeClientId = () => {

@@ -6,7 +6,7 @@ import { animate } from 'motion/mini';
 import type { AnimationPlaybackControlsWithThen } from 'motion-dom';
 import { useInterval } from '@/hooks/useInterval';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { buildApiKeyConfigMap, getRoutingBindingConfig } from '@/hooks/useVisualConfig';
+import { getRoutingBindingConfig } from '@/hooks/useVisualConfig';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -18,6 +18,7 @@ import { AvailableModelsCard } from '@/features/authFiles/components/AvailableMo
 import { AuthFileDetailModal } from '@/features/authFiles/components/AuthFileDetailModal';
 import { AuthFileModelsModal } from '@/features/authFiles/components/AuthFileModelsModal';
 import { AuthFilesPrefixProxyEditorModal } from '@/features/authFiles/components/AuthFilesPrefixProxyEditorModal';
+import { ModelPricingCard } from '@/features/authFiles/components/ModelPricingCard';
 import { OAuthExcludedCard } from '@/features/authFiles/components/OAuthExcludedCard';
 import { OAuthModelAliasCard } from '@/features/authFiles/components/OAuthModelAliasCard';
 import { useAuthFilesData } from '@/features/authFiles/hooks/useAuthFilesData';
@@ -27,7 +28,7 @@ import { useAuthFilesPrefixProxyEditor } from '@/features/authFiles/hooks/useAut
 import { useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
 import { useAuthFilesStatusBarCache } from '@/features/authFiles/hooks/useAuthFilesStatusBarCache';
 import { refreshAuthFilesQuota } from '@/features/authFiles/quota';
-import { configFileApi } from '@/services/api';
+import { apiKeysApi, configFileApi } from '@/services/api';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
 import { maskApiKey } from '@/utils/format';
@@ -40,6 +41,17 @@ const easeSmoothScroll = (progress: number) =>
 const BATCH_BAR_BASE_TRANSFORM = 'translateX(-50%)';
 const BATCH_BAR_HIDDEN_TRANSFORM = 'translateX(-50%) translateY(56px)';
 const NOTE_DATE_PATTERN = /\/\s*(\d{4}-\d{2}-\d{2})/;
+type AuthFilesConfigPanel = 'excluded' | 'pricing' | 'alias';
+
+const AUTH_FILES_CONFIG_TABS: Array<{
+  id: AuthFilesConfigPanel;
+  label: string;
+  description: string;
+}> = [
+  { id: 'excluded', label: 'OAuth 模型禁用', description: '按提供商维护 OAuth 禁用模型' },
+  { id: 'pricing', label: '模型价格', description: '维护监控成本计算价格' },
+  { id: 'alias', label: 'OAuth 模型别名', description: '维护 OAuth 模型映射关系' },
+];
 
 const resolveAuthIdentity = (file: AuthFileItem): string => {
   const identity = file['auth_identity'] ?? file.authIdentity;
@@ -78,6 +90,7 @@ export function AuthFilesPage() {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<AuthFileItem | null>(null);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
+  const [activeConfigPanel, setActiveConfigPanel] = useState<AuthFilesConfigPanel>('excluded');
   const [batchActionBarVisible, setBatchActionBarVisible] = useState(false);
   const [boundKeyLabelsByIdentity, setBoundKeyLabelsByIdentity] = useState<
     Record<string, string[]>
@@ -163,8 +176,10 @@ export function AuthFilesPage() {
 
   const loadBoundKeyLabels = useCallback(async () => {
     try {
-      const configYaml = await configFileApi.fetchConfigYaml();
-      const apiKeyConfigMap = configYaml ? buildApiKeyConfigMap(configYaml) : {};
+      const [configYaml, apiKeyRecords] = await Promise.all([
+        configFileApi.fetchConfigYaml(),
+        apiKeysApi.listRecords().catch(() => []),
+      ]);
       const routingBindingConfig = configYaml
         ? getRoutingBindingConfig(configYaml)
         : { routingStrategy: 'round-robin', defaultModelAccount: '' };
@@ -174,11 +189,12 @@ export function AuthFilesPage() {
           : '';
       const next: Record<string, string[]> = {};
 
-      Object.entries(apiKeyConfigMap).forEach(([clientKey, config]) => {
-        const authIdentity = config.authIdentity?.trim() || defaultBindingIdentity;
+      apiKeyRecords.forEach((record) => {
+        const clientKey = record['api-key'];
+        const authIdentity = record.auth_identity?.trim() || defaultBindingIdentity;
         if (!authIdentity) return;
 
-        const label = resolveApiKeyDisplayLabel(config.name, clientKey);
+        const label = resolveApiKeyDisplayLabel(record.name ?? '', clientKey);
         if (!label) return;
 
         const current = next[authIdentity] ?? [];
@@ -604,31 +620,55 @@ export function AuthFilesPage() {
         )}
       </Card>
 
-      <OAuthExcludedCard
-        disableControls={disableControls}
-        excludedError={excludedError}
-        excluded={excluded}
-        onAdd={() => openExcludedEditor()}
-        onEdit={openExcludedEditor}
-        onDelete={deleteExcluded}
-      />
+      <section className={styles.configPanelSection} aria-label="认证文件配置">
+        <div className={styles.configPanelTabs}>
+          {AUTH_FILES_CONFIG_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`${styles.configPanelTab} ${
+                activeConfigPanel === tab.id ? styles.configPanelTabActive : ''
+              }`}
+              onClick={() => setActiveConfigPanel(tab.id)}
+            >
+              <span>{tab.label}</span>
+              <small>{tab.description}</small>
+            </button>
+          ))}
+        </div>
 
-      <OAuthModelAliasCard
-        disableControls={disableControls}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        onAdd={() => openModelAliasEditor()}
-        onEditProvider={openModelAliasEditor}
-        onDeleteProvider={deleteModelAlias}
-        modelAliasError={modelAliasError}
-        modelAlias={modelAlias}
-        allProviderModels={allProviderModels}
-        onUpdate={handleMappingUpdate}
-        onDeleteLink={handleDeleteLink}
-        onToggleFork={handleToggleFork}
-        onRenameAlias={handleRenameAlias}
-        onDeleteAlias={handleDeleteAlias}
-      />
+        {activeConfigPanel === 'pricing' ? <ModelPricingCard /> : null}
+
+        {activeConfigPanel === 'excluded' ? (
+          <OAuthExcludedCard
+            disableControls={disableControls}
+            excludedError={excludedError}
+            excluded={excluded}
+            onAdd={() => openExcludedEditor()}
+            onEdit={openExcludedEditor}
+            onDelete={deleteExcluded}
+          />
+        ) : null}
+
+        {activeConfigPanel === 'alias' ? (
+          <OAuthModelAliasCard
+            disableControls={disableControls}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            onAdd={() => openModelAliasEditor()}
+            onEditProvider={openModelAliasEditor}
+            onDeleteProvider={deleteModelAlias}
+            modelAliasError={modelAliasError}
+            modelAlias={modelAlias}
+            allProviderModels={allProviderModels}
+            onUpdate={handleMappingUpdate}
+            onDeleteLink={handleDeleteLink}
+            onToggleFork={handleToggleFork}
+            onRenameAlias={handleRenameAlias}
+            onDeleteAlias={handleDeleteAlias}
+          />
+        ) : null}
+      </section>
 
       <div ref={availableModelsRef}>
         <AvailableModelsCard sectionId="available-models" />

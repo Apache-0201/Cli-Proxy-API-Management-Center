@@ -89,7 +89,7 @@ function getCurrentKeyLabel(data: MonitorKeyTokenStatsResponse | null, apiKey: s
   const currentName =
     data?.current_key?.display_name?.trim() || data?.current_key?.api_key_name?.trim();
   if (currentName) return currentName;
-  const currentItem = data?.items.find((item) => sameKey(item.api_key, currentKey));
+  const currentItem = (data?.items || []).find((item) => sameKey(item.api_key, currentKey));
   return currentItem ? getItemLabel(currentItem) : currentKey;
 }
 
@@ -98,9 +98,10 @@ function buildSlices(
   apiKey: string
 ): { slices: KeyShareSlice[]; totalTokens: number } {
   const currentKey = getCurrentKey(data, apiKey);
+  const items = data?.items || [];
   const totalTokens =
     normalizeToken(data?.total_tokens ?? 0) ||
-    (data?.items || []).reduce((sum, item) => sum + normalizeToken(item.total_tokens), 0);
+    items.reduce((sum, item) => sum + normalizeToken(item.total_tokens), 0);
 
   if (!data) {
     return {
@@ -120,7 +121,7 @@ function buildSlices(
   }
 
   if (totalTokens <= 0) {
-    const currentItem = data.items.find((item) => sameKey(item.api_key, currentKey));
+    const currentItem = items.find((item) => sameKey(item.api_key, currentKey));
     const label = currentItem ? getItemLabel(currentItem) : getCurrentKeyLabel(data, apiKey);
     return {
       totalTokens: 0,
@@ -140,7 +141,7 @@ function buildSlices(
     };
   }
 
-  const ranked = data.items
+  const ranked = items
     .map((item) => ({ item, value: normalizeToken(item.total_tokens) }))
     .filter(({ item, value }) => value > 0 || sameKey(item.api_key, currentKey))
     .sort((left, right) => {
@@ -150,7 +151,7 @@ function buildSlices(
       return right.value - left.value;
     });
 
-  const currentItem = data.items.find((item) => sameKey(item.api_key, currentKey));
+  const currentItem = items.find((item) => sameKey(item.api_key, currentKey));
   const currentEntry = currentItem
     ? { item: currentItem, value: normalizeToken(currentItem.total_tokens) }
     : null;

@@ -23,7 +23,6 @@
       "cached": "缓存",
       "avg_tpm": "平均 TPM",
       "avg_rpm": "平均 RPM",
-      "avg_rpd": "日均 RPD",
       "tokens_per_minute": "每分钟 Token",
       "requests_per_minute": "每分钟请求",
       "requests_per_day": "每日请求数"
@@ -230,10 +229,10 @@
         "error_auth_index_required": "账号绑定策略下必须选择绑定账号",
         "auth_index_label": "绑定认证文件",
         "auth_index_placeholder": "请选择绑定认证文件",
-        "binding_label": "绑定认证文件",
+        "binding_label": "绑定凭证",
         "binding_unbound": "未绑定认证文件",
         "filter_label": "绑定凭证筛选",
-        "filter_all": "绑定凭证筛选(可多选)",
+        "filter_all": "绑定凭证",
         "filter_selected": "已选 {{count}} 个凭证",
         "filter_persist": "保存筛选条件",
         "empty_filtered": "当前筛选下暂无 API 密钥"

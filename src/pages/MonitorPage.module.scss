@@ -323,6 +323,39 @@
   }
 }
 
+.costMeta {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.costBreakdownRow {
+  display: block;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inputCost {
+  color: #2563eb;
+}
+
+.outputCost {
+  color: #16a34a;
+}
+
+.cacheCost {
+  color: #7c3aed;
+}
+
 .kpiSuccess {
   color: var(--success-color, #22c55e);
 }
