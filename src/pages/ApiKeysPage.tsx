@@ -24,11 +24,34 @@ const CONFIG_SAVE_ERROR_TRANSLATIONS: Record<string, string> = {
 function toApiKeyEntries(records: ApiKeyRecord[]): ProxyApiKeyEntry[] {
   return records.map((record) => ({
     id: makeClientId(),
+    ...(record.id !== undefined ? { recordId: record.id } : {}),
     key: record['api-key'],
     name: record.name ?? '',
     ...(record.auth_identity ? { authIdentity: record.auth_identity } : {}),
     ...(record.tags?.length ? { tags: record.tags } : {}),
   }));
+}
+
+function normalizeTags(tags?: string[]): string[] {
+  return (tags ?? []).map((tag) => tag.trim()).filter(Boolean);
+}
+
+function sameStringArray(left?: string[], right?: string[]): boolean {
+  const normalizedLeft = normalizeTags(left);
+  const normalizedRight = normalizeTags(right);
+  return (
+    normalizedLeft.length === normalizedRight.length &&
+    normalizedLeft.every((value, index) => value === normalizedRight[index])
+  );
+}
+
+function isSameApiKeyEntry(left: ProxyApiKeyEntry, right: ProxyApiKeyEntry): boolean {
+  return (
+    left.key === right.key &&
+    left.name === right.name &&
+    (left.authIdentity ?? '') === (right.authIdentity ?? '') &&
+    sameStringArray(left.tags, right.tags)
+  );
 }
 
 function extractAuthFileIdentity(file: AuthFileItem): string {
@@ -148,25 +171,35 @@ export function ApiKeysPage() {
   }, [authFiles, connectionStatus, loading, t]);
 
   const handleApiKeyEntriesChange = async (apiKeyEntries: ProxyApiKeyEntry[]) => {
+    const previousEntries = visualValues.apiKeyEntries;
     setVisualValues({ apiKeyEntries });
     setSaving(true);
     try {
       const existingRecordsByKey = new Map(
         apiKeyRecords.map((record) => [record['api-key'], record])
       );
-      const records = apiKeyEntries.map<ApiKeyRecord>(({ key, name, authIdentity, tags }) => {
+      const records = apiKeyEntries.map<ApiKeyRecord>(({ recordId, key, name, authIdentity, tags }, index) => {
         const existing = existingRecordsByKey.get(key);
-        const normalizedTags = (tags ?? existing?.tags ?? [])
-          .map((tag) => tag.trim())
-          .filter(Boolean);
+        const previous = previousEntries[index];
+        const normalizedTags = normalizeTags(tags ?? existing?.tags ?? previous?.tags);
         return {
+          ...(recordId !== undefined ? { id: recordId } : {}),
           'api-key': key,
           ...(name.trim() ? { name: name.trim() } : {}),
           ...(isAccountBind && authIdentity?.trim() ? { auth_identity: authIdentity.trim() } : {}),
           ...(normalizedTags.length ? { tags: normalizedTags } : {}),
         };
       });
-      const savedRecords = await apiKeysApi.replaceRecords(records);
+      const changedIndexes =
+        previousEntries.length === apiKeyEntries.length
+          ? apiKeyEntries
+              .map((entry, index) => (isSameApiKeyEntry(previousEntries[index], entry) ? -1 : index))
+              .filter((index) => index >= 0)
+          : [];
+      const savedRecords =
+        changedIndexes.length === 1
+          ? await apiKeysApi.updateRecord(changedIndexes[0], records[changedIndexes[0]])
+          : await apiKeysApi.replaceRecords(records);
       setApiKeyRecords(savedRecords);
       setVisualValues({ apiKeyEntries: toApiKeyEntries(savedRecords) });
       showNotification(t('config_management.save_success'), 'success');

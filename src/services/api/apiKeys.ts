@@ -80,6 +80,11 @@ export const apiKeysApi = {
     return extractApiKeyRecords(data);
   },
 
+  async updateRecord(index: number, record: ApiKeyRecord): Promise<ApiKeyRecord[]> {
+    const data = await apiClient.patch<unknown>('/api-keys', { index, ...record });
+    return extractApiKeyRecords(data);
+  },
+
   update: (index: number, value: string) => apiClient.patch('/api-keys', { index, value }),
 
   delete: (index: number) => apiClient.delete(`/api-keys?index=${index}`)
