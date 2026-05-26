@@ -39,7 +39,9 @@ export function HourlyModelChart({ timeRange, apiFilter, isDark }: HourlyModelCh
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    queueMicrotask(() => {
+      if (!cancelled) setLoading(true);
+    });
 
     const params = {
       hours: hourRange,

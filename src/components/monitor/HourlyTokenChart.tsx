@@ -28,7 +28,9 @@ export function HourlyTokenChart({ apiFilter, isDark }: HourlyTokenChartProps) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    queueMicrotask(() => {
+      if (!cancelled) setLoading(true);
+    });
 
     const params = {
       hours: hourRange,

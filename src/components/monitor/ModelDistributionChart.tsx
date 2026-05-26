@@ -36,7 +36,9 @@ export function ModelDistributionChart({ timeRange, apiFilter, isDark }: ModelDi
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    queueMicrotask(() => {
+      if (!cancelled) setLoading(true);
+    });
 
     const params = {
       sort: viewMode === 'request' ? 'requests' as const : 'tokens' as const,
