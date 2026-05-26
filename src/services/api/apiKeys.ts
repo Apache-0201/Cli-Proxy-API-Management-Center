@@ -85,6 +85,15 @@ export const apiKeysApi = {
     return extractApiKeyRecords(data);
   },
 
+  async deleteRecord(record: ApiKeyRecord, index: number): Promise<ApiKeyRecord[]> {
+    const query =
+      record.id !== undefined
+        ? `id=${encodeURIComponent(String(record.id))}`
+        : `index=${encodeURIComponent(String(index))}`;
+    const data = await apiClient.delete<unknown>(`/api-keys?${query}`);
+    return extractApiKeyRecords(data);
+  },
+
   update: (index: number, value: string) => apiClient.patch('/api-keys', { index, value }),
 
   delete: (index: number) => apiClient.delete(`/api-keys?index=${index}`)

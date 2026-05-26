@@ -178,7 +178,10 @@ export function ApiKeysPage() {
       const existingRecordsByKey = new Map(
         apiKeyRecords.map((record) => [record['api-key'], record])
       );
-      const records = apiKeyEntries.map<ApiKeyRecord>(({ recordId, key, name, authIdentity, tags }, index) => {
+      const toRecord = (
+        { recordId, key, name, authIdentity, tags }: ProxyApiKeyEntry,
+        index: number
+      ): ApiKeyRecord => {
         const existing = existingRecordsByKey.get(key);
         const previous = previousEntries[index];
         const normalizedTags = normalizeTags(tags ?? existing?.tags ?? previous?.tags);
@@ -189,17 +192,28 @@ export function ApiKeysPage() {
           ...(isAccountBind && authIdentity?.trim() ? { auth_identity: authIdentity.trim() } : {}),
           ...(normalizedTags.length ? { tags: normalizedTags } : {}),
         };
-      });
-      const changedIndexes =
-        previousEntries.length === apiKeyEntries.length
-          ? apiKeyEntries
-              .map((entry, index) => (isSameApiKeyEntry(previousEntries[index], entry) ? -1 : index))
-              .filter((index) => index >= 0)
-          : [];
-      const savedRecords =
-        changedIndexes.length === 1
-          ? await apiKeysApi.updateRecord(changedIndexes[0], records[changedIndexes[0]])
-          : await apiKeysApi.replaceRecords(records);
+      };
+      const previousById = new Map(previousEntries.map((entry, index) => [entry.id, { entry, index }]));
+      const nextIds = new Set(apiKeyEntries.map((entry) => entry.id));
+      const deletedItems = previousEntries
+        .map((entry, index) => ({ entry, index }))
+        .filter(({ entry }) => !nextIds.has(entry.id))
+        .sort((left, right) => right.index - left.index);
+      const upsertItems = apiKeyEntries
+        .map((entry, index) => {
+          const previous = previousById.get(entry.id);
+          if (previous && isSameApiKeyEntry(previous.entry, entry)) return null;
+          return { entry, index };
+        })
+        .filter((item): item is { entry: ProxyApiKeyEntry; index: number } => Boolean(item));
+
+      let savedRecords: ApiKeyRecord[] = apiKeyRecords;
+      for (const { entry, index } of deletedItems) {
+        savedRecords = await apiKeysApi.deleteRecord(toRecord(entry, index), index);
+      }
+      for (const { entry, index } of upsertItems) {
+        savedRecords = await apiKeysApi.updateRecord(index, toRecord(entry, index));
+      }
       setApiKeyRecords(savedRecords);
       setVisualValues({ apiKeyEntries: toApiKeyEntries(savedRecords) });
       showNotification(t('config_management.save_success'), 'success');
