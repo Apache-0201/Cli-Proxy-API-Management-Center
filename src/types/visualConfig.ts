@@ -88,6 +88,7 @@ export type VisualConfigValues = {
 
 export type ProxyApiKeyEntry = {
   id: string;
+  recordId?: number;
   key: string;
   name: string;
   authIdentity?: string;
