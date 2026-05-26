@@ -178,12 +178,12 @@ export function ApiKeysPage() {
       const existingRecordsByKey = new Map(
         apiKeyRecords.map((record) => [record['api-key'], record])
       );
+      const previousById = new Map(previousEntries.map((entry, index) => [entry.id, { entry, index }]));
       const toRecord = (
         { recordId, key, name, authIdentity, tags }: ProxyApiKeyEntry,
-        index: number
+        previous?: ProxyApiKeyEntry
       ): ApiKeyRecord => {
         const existing = existingRecordsByKey.get(key);
-        const previous = previousEntries[index];
         const normalizedTags = normalizeTags(tags ?? existing?.tags ?? previous?.tags);
         return {
           ...(recordId !== undefined ? { id: recordId } : {}),
@@ -193,7 +193,6 @@ export function ApiKeysPage() {
           ...(normalizedTags.length ? { tags: normalizedTags } : {}),
         };
       };
-      const previousById = new Map(previousEntries.map((entry, index) => [entry.id, { entry, index }]));
       const nextIds = new Set(apiKeyEntries.map((entry) => entry.id));
       const deletedItems = previousEntries
         .map((entry, index) => ({ entry, index }))
@@ -209,10 +208,17 @@ export function ApiKeysPage() {
 
       let savedRecords: ApiKeyRecord[] = apiKeyRecords;
       for (const { entry, index } of deletedItems) {
-        savedRecords = await apiKeysApi.deleteRecord(toRecord(entry, index), index);
+        savedRecords = await apiKeysApi.deleteRecord(toRecord(entry, entry), index);
       }
       for (const { entry, index } of upsertItems) {
-        savedRecords = await apiKeysApi.updateRecord(index, toRecord(entry, index));
+        const previous = previousById.get(entry.id);
+        if (previous && previous.entry.key !== entry.key && entry.recordId === undefined) {
+          savedRecords = await apiKeysApi.deleteRecord(
+            toRecord(previous.entry, previous.entry),
+            previous.index
+          );
+        }
+        savedRecords = await apiKeysApi.updateRecord(index, toRecord(entry, previous?.entry));
       }
       setApiKeyRecords(savedRecords);
       setVisualValues({ apiKeyEntries: toApiKeyEntries(savedRecords) });
